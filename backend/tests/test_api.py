@@ -1,4 +1,4 @@
-"""验证 API、四条规则、输入边界及源码不会被执行。"""
+"""验证源码审查 API、规则响应、输入边界及源码不会被执行。"""
 
 from typing import NoReturn
 
@@ -383,6 +383,7 @@ def test_openapi_review_issue_exposes_new_and_existing_rule_ids(client: TestClie
         "PY_MUTABLE_DEFAULT",
         "PY_BROAD_EXCEPT_PASS",
         "PY_LITERAL_IDENTITY",
+        "PY_DUPLICATE_DICT_STRING_KEY",
     }
 
 
@@ -510,3 +511,23 @@ def test_literal_identity_source_is_not_executed_by_api(client: TestClient, tmp_
         ],
     }
     assert not target.exists()
+
+
+def test_duplicate_dict_string_key_has_exact_api_response(client: TestClient) -> None:
+    code = 'settings = {\n    "timeout": 5,\n    "timeout": 30,\n}'
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_DUPLICATE_DICT_STRING_KEY",
+                "severity": "warning",
+                "line": 3,
+                "message": "同一字典中的字符串键重复，后面的值会覆盖前面的值。",
+            }
+        ],
+    }

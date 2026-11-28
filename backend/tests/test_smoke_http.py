@@ -47,7 +47,10 @@ BROAD_EXCEPT_PASS_CODE = "try:\n    process_data()\nexcept (\n    Exception\n):\
 BROAD_EXCEPT_PASS_REQUEST = {"code": BROAD_EXCEPT_PASS_CODE}
 LITERAL_IDENTITY_CODE = 'result = (\n    value\n    is "ready"\n)\n'
 LITERAL_IDENTITY_REQUEST = {"code": LITERAL_IDENTITY_CODE}
-SUCCESS_MESSAGE = "PASS 全部十六项真实 HTTP 检查"
+DUPLICATE_DICT_STRING_KEY_REQUEST = {
+    "code": 'settings = {\n    "timeout": 5,\n    "timeout": 30,\n}'
+}
+SUCCESS_MESSAGE = "PASS 全部十七项真实 HTTP 检查"
 
 
 def mutable_default_response() -> dict[str, object]:
@@ -95,6 +98,21 @@ def literal_identity_response() -> dict[str, object]:
     }
 
 
+def duplicate_dict_string_key_response() -> dict[str, object]:
+    return {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_DUPLICATE_DICT_STRING_KEY",
+                "severity": "warning",
+                "line": 3,
+                "message": "同一字典中的字符串键重复，后面的值会覆盖前面的值。",
+            }
+        ],
+    }
+
+
 @dataclass
 class Scenario:
     pr_method: str | None = "post"
@@ -115,6 +133,10 @@ class Scenario:
     broad_except_pass_body: object = field(default_factory=broad_except_pass_response)
     literal_identity_status: int = 200
     literal_identity_body: object = field(default_factory=literal_identity_response)
+    duplicate_dict_string_key_status: int = 200
+    duplicate_dict_string_key_body: object = field(
+        default_factory=duplicate_dict_string_key_response
+    )
     extra_route: bool = False
     requests: list[tuple[str, str, object]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
@@ -159,6 +181,11 @@ def response_for(scenario: Scenario, method: str, path: str, payload: object) ->
             return scenario.broad_except_pass_status, scenario.broad_except_pass_body
         if payload == LITERAL_IDENTITY_REQUEST:
             return scenario.literal_identity_status, scenario.literal_identity_body
+        if payload == DUPLICATE_DICT_STRING_KEY_REQUEST:
+            return (
+                scenario.duplicate_dict_string_key_status,
+                scenario.duplicate_dict_string_key_body,
+            )
         if payload == {"code": ""}:
             return 422, {"detail": [{"loc": ["body", "code"], "type": "string_too_short"}]}
         if payload in (
@@ -275,7 +302,7 @@ def run_smoke(
 
 
 @pytest.mark.parametrize("extra_route", [False, True], ids=["eight-routes", "allows-future-route"])
-def test_sixteen_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
+def test_seventeen_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
     scenario = Scenario(extra_route=extra_route)
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path)
@@ -293,6 +320,7 @@ def test_sixteen_checks_send_expected_requests(tmp_path: Path, extra_route: bool
         "可变默认参数",
         "广泛捕获后仅 pass",
         "字面量身份比较",
+        "重复字典字符串键",
         "非法语法",
         "空 code 验证",
         "源码不执行",
@@ -312,6 +340,7 @@ def test_sixteen_checks_send_expected_requests(tmp_path: Path, extra_route: bool
         ("POST", "/api/v1/reviews", MUTABLE_DEFAULT_REQUEST),
         ("POST", "/api/v1/reviews", BROAD_EXCEPT_PASS_REQUEST),
         ("POST", "/api/v1/reviews", LITERAL_IDENTITY_REQUEST),
+        ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST),
         ("POST", "/api/v1/reviews", {"code": "def broken(:\n"}),
         ("POST", "/api/v1/reviews", {"code": ""}),
         ("POST", "/api/v1/reviews", {"code": 'raise RuntimeError("DAY9_MUST_NOT_EXECUTE")\n'}),
@@ -593,7 +622,7 @@ def test_optimized_python_still_checks_batch_path_list(
     assert scenario.requests.count(("GET", "/health", None)) == 1
 
 
-def test_optimized_python_completes_all_sixteen_checks(tmp_path: Path) -> None:
+def test_optimized_python_completes_all_seventeen_checks(tmp_path: Path) -> None:
     scenario = Scenario()
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path, optimized=True)
@@ -602,7 +631,7 @@ def test_optimized_python_completes_all_sixteen_checks(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stderr == ""
     assert SUCCESS_MESSAGE in result.stdout
-    assert len(scenario.requests) == 16
+    assert len(scenario.requests) == 17
     assert scenario.requests[-2:] == [
         ("POST", BATCH_REVIEW_PATH, BATCH_REVIEW_REQUEST),
         ("GET", "/health", None),
@@ -610,6 +639,7 @@ def test_optimized_python_completes_all_sixteen_checks(tmp_path: Path) -> None:
     assert ("POST", "/api/v1/reviews", MUTABLE_DEFAULT_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", BROAD_EXCEPT_PASS_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", LITERAL_IDENTITY_REQUEST) in scenario.requests
+    assert ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST) in scenario.requests
 
 
 @pytest.mark.parametrize("status", [422, 500])
@@ -830,4 +860,68 @@ def test_optimized_python_still_checks_literal_identity(
     assert message in result.stderr
     assert SUCCESS_MESSAGE not in result.stdout
     assert scenario.requests[-1] == ("POST", "/api/v1/reviews", LITERAL_IDENTITY_REQUEST)
+    assert scenario.requests.count(("GET", "/health", None)) == 1
+
+
+@pytest.mark.parametrize("status", [422, 500])
+def test_duplicate_dict_string_key_smoke_rejects_error_status(tmp_path: Path, status: int) -> None:
+    scenario = Scenario(duplicate_dict_string_key_status=status)
+    with local_server(scenario) as port:
+        result = run_smoke(port, tmp_path)
+
+    assert result.returncode == 1
+    assert "重复字典字符串键 状态码应为 200" in result.stderr
+    assert SUCCESS_MESSAGE not in result.stdout
+    assert scenario.requests[-1] == ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST)
+    assert scenario.requests.count(("GET", "/health", None)) == 1
+
+
+@pytest.mark.parametrize(
+    ("response_changes", "issue_changes", "message"),
+    [
+        ({"issue_count": True}, {}, "数量与列表不一致"),
+        ({"issue_count": 0, "issues": []}, {}, "应恰好包含一个问题"),
+        ({"issue_count": 2, "issues": [{}, {}]}, {}, "应恰好包含一个问题"),
+        ({}, {"rule_id": "PY_LITERAL_IDENTITY"}, "rule_id 不正确"),
+        ({}, {"severity": "info"}, "severity 不正确"),
+        ({}, {"line": 2}, "行号应为 3"),
+        ({}, {"line": True}, "行号必须是正整数"),
+    ],
+)
+def test_duplicate_dict_string_key_smoke_rejects_wrong_result(
+    tmp_path: Path,
+    response_changes: dict[str, object],
+    issue_changes: dict[str, object],
+    message: str,
+) -> None:
+    body = duplicate_dict_string_key_response()
+    issues = body["issues"]
+    assert isinstance(issues, list) and isinstance(issues[0], dict)
+    issues[0].update(issue_changes)
+    body.update(response_changes)
+    scenario = Scenario(duplicate_dict_string_key_body=body)
+    with local_server(scenario) as port:
+        result = run_smoke(port, tmp_path)
+
+    assert result.returncode == 1
+    assert message in result.stderr
+    assert SUCCESS_MESSAGE not in result.stdout
+    assert scenario.requests[-1] == ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST)
+    assert scenario.requests.count(("GET", "/health", None)) == 1
+
+
+def test_optimized_python_still_checks_duplicate_dict_key_line(tmp_path: Path) -> None:
+    body = duplicate_dict_string_key_response()
+    issues = body["issues"]
+    assert isinstance(issues, list) and isinstance(issues[0], dict)
+    issues[0]["line"] = 2
+    scenario = Scenario(duplicate_dict_string_key_body=body)
+    with local_server(scenario) as port:
+        result = run_smoke(port, tmp_path, optimized=True)
+
+    assert "-O" in result.args
+    assert result.returncode == 1
+    assert "重复字典字符串键 行号应为 3" in result.stderr
+    assert SUCCESS_MESSAGE not in result.stdout
+    assert scenario.requests[-1] == ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST)
     assert scenario.requests.count(("GET", "/health", None)) == 1

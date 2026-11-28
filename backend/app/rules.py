@@ -114,6 +114,30 @@ def check_mutable_defaults(node: ast.AST) -> list[ReviewIssue]:
     return issues
 
 
+def check_duplicate_dict_string_keys(node: ast.AST) -> list[ReviewIssue]:
+    """检查当前字典中重复写出的字符串键，定位到每次重复出现的位置。"""
+    if not isinstance(node, ast.Dict):
+        return []
+
+    seen: set[str] = set()
+    issues: list[ReviewIssue] = []
+    for key in node.keys:
+        # 字典展开（**other）的键在 AST 中是 None，和其他非字面量键一起跳过。
+        if not isinstance(key, ast.Constant) or not isinstance(key.value, str):
+            continue
+        if key.value in seen:
+            issues.append(
+                ReviewIssue(
+                    rule_id="PY_DUPLICATE_DICT_STRING_KEY",
+                    severity="warning",
+                    line=key.lineno,
+                    message="同一字典中的字符串键重复，后面的值会覆盖前面的值。",
+                )
+            )
+        seen.add(key.value)
+    return issues
+
+
 def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
     """只遍历一次 AST，对每个节点依次调用规则，收集匹配的问题。"""
     checks = (
@@ -132,5 +156,6 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
             if issue is not None:
                 issues.append(issue)
         issues.extend(check_mutable_defaults(node))
+        issues.extend(check_duplicate_dict_string_keys(node))
 
     return issues
