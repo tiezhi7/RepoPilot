@@ -138,6 +138,23 @@ def check_duplicate_dict_string_keys(node: ast.AST) -> list[ReviewIssue]:
     return issues
 
 
+def check_finally_returns(node: ast.AST) -> list[ReviewIssue]:
+    """报告当前 finally 块中直接出现的每条 return。"""
+    if not isinstance(node, (ast.Try, ast.TryStar)):
+        return []
+
+    return [
+        ReviewIssue(
+            rule_id="PY_FINALLY_RETURN",
+            severity="warning",
+            line=statement.lineno,
+            message="finally 中的 return 可能覆盖原返回值或抑制异常。",
+        )
+        for statement in node.finalbody
+        if isinstance(statement, ast.Return)
+    ]
+
+
 def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
     """只遍历一次 AST，对每个节点依次调用规则，收集匹配的问题。"""
     checks = (
@@ -157,5 +174,6 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
                 issues.append(issue)
         issues.extend(check_mutable_defaults(node))
         issues.extend(check_duplicate_dict_string_keys(node))
+        issues.extend(check_finally_returns(node))
 
     return issues

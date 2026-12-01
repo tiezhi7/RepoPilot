@@ -28,6 +28,7 @@ class ReviewIssue(BaseModel):
         "PY_BROAD_EXCEPT_PASS",
         "PY_LITERAL_IDENTITY",
         "PY_DUPLICATE_DICT_STRING_KEY",
+        "PY_FINALLY_RETURN",
     ]
     severity: Literal["error", "warning", "info"]
     line: int = Field(ge=1)

@@ -384,6 +384,7 @@ def test_openapi_review_issue_exposes_new_and_existing_rule_ids(client: TestClie
         "PY_BROAD_EXCEPT_PASS",
         "PY_LITERAL_IDENTITY",
         "PY_DUPLICATE_DICT_STRING_KEY",
+        "PY_FINALLY_RETURN",
     }
 
 
@@ -528,6 +529,26 @@ def test_duplicate_dict_string_key_has_exact_api_response(client: TestClient) ->
                 "severity": "warning",
                 "line": 3,
                 "message": "同一字典中的字符串键重复，后面的值会覆盖前面的值。",
+            }
+        ],
+    }
+
+
+def test_finally_return_has_exact_api_response(client: TestClient) -> None:
+    code = "def get_result():\n    try:\n        return 1\n    finally:\n        return 2\n"
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_FINALLY_RETURN",
+                "severity": "warning",
+                "line": 5,
+                "message": "finally 中的 return 可能覆盖原返回值或抑制异常。",
             }
         ],
     }

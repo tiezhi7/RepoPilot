@@ -50,7 +50,10 @@ LITERAL_IDENTITY_REQUEST = {"code": LITERAL_IDENTITY_CODE}
 DUPLICATE_DICT_STRING_KEY_REQUEST = {
     "code": 'settings = {\n    "timeout": 5,\n    "timeout": 30,\n}'
 }
-SUCCESS_MESSAGE = "PASS 全部十七项真实 HTTP 检查"
+FINALLY_RETURN_REQUEST = {
+    "code": "def get_result():\n    try:\n        return 1\n    finally:\n        return 2\n"
+}
+SUCCESS_MESSAGE = "PASS 全部十八项真实 HTTP 检查"
 
 
 def mutable_default_response() -> dict[str, object]:
@@ -113,6 +116,21 @@ def duplicate_dict_string_key_response() -> dict[str, object]:
     }
 
 
+def finally_return_response() -> dict[str, object]:
+    return {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_FINALLY_RETURN",
+                "severity": "warning",
+                "line": 5,
+                "message": "finally 中的 return 可能覆盖原返回值或抑制异常。",
+            }
+        ],
+    }
+
+
 @dataclass
 class Scenario:
     pr_method: str | None = "post"
@@ -137,6 +155,7 @@ class Scenario:
     duplicate_dict_string_key_body: object = field(
         default_factory=duplicate_dict_string_key_response
     )
+    finally_return_body: object = field(default_factory=finally_return_response)
     extra_route: bool = False
     requests: list[tuple[str, str, object]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
@@ -186,6 +205,8 @@ def response_for(scenario: Scenario, method: str, path: str, payload: object) ->
                 scenario.duplicate_dict_string_key_status,
                 scenario.duplicate_dict_string_key_body,
             )
+        if payload == FINALLY_RETURN_REQUEST:
+            return 200, scenario.finally_return_body
         if payload == {"code": ""}:
             return 422, {"detail": [{"loc": ["body", "code"], "type": "string_too_short"}]}
         if payload in (
@@ -302,7 +323,7 @@ def run_smoke(
 
 
 @pytest.mark.parametrize("extra_route", [False, True], ids=["eight-routes", "allows-future-route"])
-def test_seventeen_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
+def test_eighteen_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
     scenario = Scenario(extra_route=extra_route)
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path)
@@ -321,6 +342,7 @@ def test_seventeen_checks_send_expected_requests(tmp_path: Path, extra_route: bo
         "广泛捕获后仅 pass",
         "字面量身份比较",
         "重复字典字符串键",
+        "finally 中直接 return",
         "非法语法",
         "空 code 验证",
         "源码不执行",
@@ -341,6 +363,7 @@ def test_seventeen_checks_send_expected_requests(tmp_path: Path, extra_route: bo
         ("POST", "/api/v1/reviews", BROAD_EXCEPT_PASS_REQUEST),
         ("POST", "/api/v1/reviews", LITERAL_IDENTITY_REQUEST),
         ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST),
+        ("POST", "/api/v1/reviews", FINALLY_RETURN_REQUEST),
         ("POST", "/api/v1/reviews", {"code": "def broken(:\n"}),
         ("POST", "/api/v1/reviews", {"code": ""}),
         ("POST", "/api/v1/reviews", {"code": 'raise RuntimeError("DAY9_MUST_NOT_EXECUTE")\n'}),
@@ -622,7 +645,7 @@ def test_optimized_python_still_checks_batch_path_list(
     assert scenario.requests.count(("GET", "/health", None)) == 1
 
 
-def test_optimized_python_completes_all_seventeen_checks(tmp_path: Path) -> None:
+def test_optimized_python_completes_all_eighteen_checks(tmp_path: Path) -> None:
     scenario = Scenario()
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path, optimized=True)
@@ -631,7 +654,7 @@ def test_optimized_python_completes_all_seventeen_checks(tmp_path: Path) -> None
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stderr == ""
     assert SUCCESS_MESSAGE in result.stdout
-    assert len(scenario.requests) == 17
+    assert len(scenario.requests) == 18
     assert scenario.requests[-2:] == [
         ("POST", BATCH_REVIEW_PATH, BATCH_REVIEW_REQUEST),
         ("GET", "/health", None),
@@ -640,6 +663,7 @@ def test_optimized_python_completes_all_seventeen_checks(tmp_path: Path) -> None
     assert ("POST", "/api/v1/reviews", BROAD_EXCEPT_PASS_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", LITERAL_IDENTITY_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST) in scenario.requests
+    assert ("POST", "/api/v1/reviews", FINALLY_RETURN_REQUEST) in scenario.requests
 
 
 @pytest.mark.parametrize("status", [422, 500])
@@ -924,4 +948,36 @@ def test_optimized_python_still_checks_duplicate_dict_key_line(tmp_path: Path) -
     assert "重复字典字符串键 行号应为 3" in result.stderr
     assert SUCCESS_MESSAGE not in result.stdout
     assert scenario.requests[-1] == ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST)
+    assert scenario.requests.count(("GET", "/health", None)) == 1
+
+
+@pytest.mark.parametrize(
+    ("response_changes", "issue_changes", "message"),
+    [
+        ({"issue_count": 0, "issues": []}, {}, "应恰好包含一个问题"),
+        ({}, {"rule_id": "PY_DUPLICATE_DICT_STRING_KEY"}, "rule_id 不正确"),
+        ({}, {"severity": "info"}, "severity 不正确"),
+        ({}, {"line": 3}, "行号应为 5"),
+    ],
+)
+def test_optimized_smoke_rejects_wrong_finally_return_result(
+    tmp_path: Path,
+    response_changes: dict[str, object],
+    issue_changes: dict[str, object],
+    message: str,
+) -> None:
+    body = finally_return_response()
+    issues = body["issues"]
+    assert isinstance(issues, list) and isinstance(issues[0], dict)
+    issues[0].update(issue_changes)
+    body.update(response_changes)
+    scenario = Scenario(finally_return_body=body)
+    with local_server(scenario) as port:
+        result = run_smoke(port, tmp_path, optimized=True)
+
+    assert "-O" in result.args
+    assert result.returncode == 1
+    assert f"finally 中直接 return {message}" in result.stderr
+    assert SUCCESS_MESSAGE not in result.stdout
+    assert scenario.requests[-1] == ("POST", "/api/v1/reviews", FINALLY_RETURN_REQUEST)
     assert scenario.requests.count(("GET", "/health", None)) == 1

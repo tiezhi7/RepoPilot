@@ -916,3 +916,58 @@ def test_duplicate_dict_string_keys_are_reviewed_per_file_after_all_downloads(
     assert all(dict(request.url.params) == {"ref": HEAD_SHA} for request in upstream.requests[1:])
     assert_resources_closed(upstream, clients=1, responses=4)
     assert app.dependency_overrides == {}
+
+
+def test_finally_returns_are_reported_per_file_in_batch_review(
+    api_client: TestClient,
+    upstream: MockUpstream,
+    review_inputs: list[str],
+) -> None:
+    sources = [
+        "def get_result():\n    try:\n        return 1\n    finally:\n        return 2\n",
+        (
+            "def process():\n"
+            "    try:\n"
+            "        work()\n"
+            "    except* ValueError:\n"
+            "        handle()\n"
+            "    finally:\n"
+            "        return\n"
+        ),
+        (
+            "def cleanup(ready):\n"
+            "    try:\n"
+            "        work()\n"
+            "    finally:\n"
+            "        if ready:\n"
+            "            return 1\n"
+        ),
+    ]
+    upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
+
+    response = api_client.post(API_PATH, json=request_body())
+
+    warning = {
+        "rule_id": "PY_FINALLY_RETURN",
+        "severity": "warning",
+        "message": "finally 中的 return 可能覆盖原返回值或抑制异常。",
+    }
+    reviews = [
+        {"language": "python", "issue_count": 1, "issues": [{**warning, "line": 5}]},
+        {"language": "python", "issue_count": 1, "issues": [{**warning, "line": 7}]},
+        {"language": "python", "issue_count": 0, "issues": []},
+    ]
+    assert response.status_code == 200
+    assert response.json() == {
+        "repository_url": REPOSITORY_URL,
+        "pull_number": 42,
+        "head_repository_url": f"https://github.com/{upstream.source_name}",
+        "head_sha": HEAD_SHA,
+        "files": [
+            {"file_path": path, "review": review}
+            for path, review in zip(FILE_PATHS, reviews, strict=True)
+        ],
+    }
+    assert review_inputs == sources
+    assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
+    assert_resources_closed(upstream, clients=1, responses=4)
