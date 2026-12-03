@@ -155,6 +155,24 @@ def check_finally_returns(node: ast.AST) -> list[ReviewIssue]:
     ]
 
 
+def check_finally_loop_control(node: ast.AST) -> list[ReviewIssue]:
+    """报告当前 finally 块中直接出现的每条 break 或 continue。"""
+    if not isinstance(node, (ast.Try, ast.TryStar)):
+        return []
+
+    # 只看直接语句，避免把 finally 内部循环的正常跳转也报告为问题。
+    return [
+        ReviewIssue(
+            rule_id="PY_FINALLY_LOOP_CONTROL",
+            severity="warning",
+            line=statement.lineno,
+            message="finally 中的 break 或 continue 可能让异常无法继续向外传播。",
+        )
+        for statement in node.finalbody
+        if isinstance(statement, (ast.Break, ast.Continue))
+    ]
+
+
 def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
     """只遍历一次 AST，对每个节点依次调用规则，收集匹配的问题。"""
     checks = (
@@ -175,5 +193,6 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         issues.extend(check_mutable_defaults(node))
         issues.extend(check_duplicate_dict_string_keys(node))
         issues.extend(check_finally_returns(node))
+        issues.extend(check_finally_loop_control(node))
 
     return issues

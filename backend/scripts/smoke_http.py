@@ -222,6 +222,14 @@ def run(port: int) -> None:
         "warning",
         expected_line=5,
     )
+    review(
+        port,
+        "finally 中直接 continue",
+        "for item in items:\n    try:\n        work(item)\n    finally:\n        continue\n",
+        "PY_FINALLY_LOOP_CONTROL",
+        "warning",
+        expected_line=5,
+    )
     review(port, "非法语法", "def broken(:\n", "PY_SYNTAX", "error")
 
     print("CHECK 空 code", flush=True)
@@ -343,11 +351,11 @@ def run(port: int) -> None:
     print("PASS PR 批量文件路径验证", flush=True)
 
     health(port, "最后健康检查")
-    print("PASS 全部十八项真实 HTTP 检查", flush=True)
+    print("PASS 全部十九项真实 HTTP 检查", flush=True)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查本机容器端口的十八项真实 HTTP 行为")
+    parser = argparse.ArgumentParser(description="检查本机容器端口的十九项真实 HTTP 行为")
     parser.add_argument("--port", required=True, type=port_number, help="宿主机端口，1–65535")
     args = parser.parse_args()
     try:

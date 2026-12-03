@@ -53,7 +53,10 @@ DUPLICATE_DICT_STRING_KEY_REQUEST = {
 FINALLY_RETURN_REQUEST = {
     "code": "def get_result():\n    try:\n        return 1\n    finally:\n        return 2\n"
 }
-SUCCESS_MESSAGE = "PASS 全部十八项真实 HTTP 检查"
+FINALLY_LOOP_CONTROL_REQUEST = {
+    "code": "for item in items:\n    try:\n        work(item)\n    finally:\n        continue\n"
+}
+SUCCESS_MESSAGE = "PASS 全部十九项真实 HTTP 检查"
 
 
 def mutable_default_response() -> dict[str, object]:
@@ -131,6 +134,21 @@ def finally_return_response() -> dict[str, object]:
     }
 
 
+def finally_loop_control_response() -> dict[str, object]:
+    return {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_FINALLY_LOOP_CONTROL",
+                "severity": "warning",
+                "line": 5,
+                "message": "finally 中的 break 或 continue 可能让异常无法继续向外传播。",
+            }
+        ],
+    }
+
+
 @dataclass
 class Scenario:
     pr_method: str | None = "post"
@@ -156,6 +174,7 @@ class Scenario:
         default_factory=duplicate_dict_string_key_response
     )
     finally_return_body: object = field(default_factory=finally_return_response)
+    finally_loop_control_body: object = field(default_factory=finally_loop_control_response)
     extra_route: bool = False
     requests: list[tuple[str, str, object]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
@@ -207,6 +226,8 @@ def response_for(scenario: Scenario, method: str, path: str, payload: object) ->
             )
         if payload == FINALLY_RETURN_REQUEST:
             return 200, scenario.finally_return_body
+        if payload == FINALLY_LOOP_CONTROL_REQUEST:
+            return 200, scenario.finally_loop_control_body
         if payload == {"code": ""}:
             return 422, {"detail": [{"loc": ["body", "code"], "type": "string_too_short"}]}
         if payload in (
@@ -323,7 +344,7 @@ def run_smoke(
 
 
 @pytest.mark.parametrize("extra_route", [False, True], ids=["eight-routes", "allows-future-route"])
-def test_eighteen_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
+def test_nineteen_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
     scenario = Scenario(extra_route=extra_route)
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path)
@@ -343,6 +364,7 @@ def test_eighteen_checks_send_expected_requests(tmp_path: Path, extra_route: boo
         "字面量身份比较",
         "重复字典字符串键",
         "finally 中直接 return",
+        "finally 中直接 continue",
         "非法语法",
         "空 code 验证",
         "源码不执行",
@@ -364,6 +386,7 @@ def test_eighteen_checks_send_expected_requests(tmp_path: Path, extra_route: boo
         ("POST", "/api/v1/reviews", LITERAL_IDENTITY_REQUEST),
         ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST),
         ("POST", "/api/v1/reviews", FINALLY_RETURN_REQUEST),
+        ("POST", "/api/v1/reviews", FINALLY_LOOP_CONTROL_REQUEST),
         ("POST", "/api/v1/reviews", {"code": "def broken(:\n"}),
         ("POST", "/api/v1/reviews", {"code": ""}),
         ("POST", "/api/v1/reviews", {"code": 'raise RuntimeError("DAY9_MUST_NOT_EXECUTE")\n'}),
@@ -645,7 +668,7 @@ def test_optimized_python_still_checks_batch_path_list(
     assert scenario.requests.count(("GET", "/health", None)) == 1
 
 
-def test_optimized_python_completes_all_eighteen_checks(tmp_path: Path) -> None:
+def test_optimized_python_completes_all_nineteen_checks(tmp_path: Path) -> None:
     scenario = Scenario()
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path, optimized=True)
@@ -654,7 +677,7 @@ def test_optimized_python_completes_all_eighteen_checks(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stderr == ""
     assert SUCCESS_MESSAGE in result.stdout
-    assert len(scenario.requests) == 18
+    assert len(scenario.requests) == 19
     assert scenario.requests[-2:] == [
         ("POST", BATCH_REVIEW_PATH, BATCH_REVIEW_REQUEST),
         ("GET", "/health", None),
@@ -664,6 +687,7 @@ def test_optimized_python_completes_all_eighteen_checks(tmp_path: Path) -> None:
     assert ("POST", "/api/v1/reviews", LITERAL_IDENTITY_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", FINALLY_RETURN_REQUEST) in scenario.requests
+    assert ("POST", "/api/v1/reviews", FINALLY_LOOP_CONTROL_REQUEST) in scenario.requests
 
 
 @pytest.mark.parametrize("status", [422, 500])
@@ -960,24 +984,35 @@ def test_optimized_python_still_checks_duplicate_dict_key_line(tmp_path: Path) -
         ({}, {"line": 3}, "行号应为 5"),
     ],
 )
-def test_optimized_smoke_rejects_wrong_finally_return_result(
+@pytest.mark.parametrize("loop_control", [False, True], ids=["return", "continue"])
+def test_optimized_smoke_rejects_wrong_finally_result(
     tmp_path: Path,
     response_changes: dict[str, object],
     issue_changes: dict[str, object],
     message: str,
+    loop_control: bool,
 ) -> None:
-    body = finally_return_response()
+    scenario = Scenario()
+    if loop_control:
+        body = scenario.finally_loop_control_body
+        label = "finally 中直接 continue"
+        request = FINALLY_LOOP_CONTROL_REQUEST
+    else:
+        body = scenario.finally_return_body
+        label = "finally 中直接 return"
+        request = FINALLY_RETURN_REQUEST
+
+    assert isinstance(body, dict)
     issues = body["issues"]
     assert isinstance(issues, list) and isinstance(issues[0], dict)
     issues[0].update(issue_changes)
     body.update(response_changes)
-    scenario = Scenario(finally_return_body=body)
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path, optimized=True)
 
     assert "-O" in result.args
     assert result.returncode == 1
-    assert f"finally 中直接 return {message}" in result.stderr
+    assert f"{label} {message}" in result.stderr
     assert SUCCESS_MESSAGE not in result.stdout
-    assert scenario.requests[-1] == ("POST", "/api/v1/reviews", FINALLY_RETURN_REQUEST)
+    assert scenario.requests[-1] == ("POST", "/api/v1/reviews", request)
     assert scenario.requests.count(("GET", "/health", None)) == 1

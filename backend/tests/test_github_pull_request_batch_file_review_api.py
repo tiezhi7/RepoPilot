@@ -971,3 +971,44 @@ def test_finally_returns_are_reported_per_file_in_batch_review(
     assert review_inputs == sources
     assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
     assert_resources_closed(upstream, clients=1, responses=4)
+
+
+def test_finally_loop_control_is_reported_per_file_in_batch_review(
+    api_client: TestClient,
+    upstream: MockUpstream,
+    review_inputs: list[str],
+) -> None:
+    sources = [
+        "for item in items:\n    try:\n        work(item)\n    finally:\n        break\n",
+        (
+            "for item in items:\n"
+            "    try:\n"
+            "        work(item)\n"
+            "    except* ValueError:\n"
+            "        handle()\n"
+            "    finally:\n"
+            "        continue\n"
+        ),
+        "try:\n    work()\nfinally:\n    for item in items:\n        break\n",
+    ]
+    upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
+
+    response = api_client.post(API_PATH, json=request_body())
+
+    warning = {
+        "rule_id": "PY_FINALLY_LOOP_CONTROL",
+        "severity": "warning",
+        "message": "finally 中的 break 或 continue 可能让异常无法继续向外传播。",
+    }
+    expected_issues = [[{**warning, "line": 5}], [{**warning, "line": 7}], []]
+    assert response.status_code == 200
+    assert response.json()["files"] == [
+        {
+            "file_path": path,
+            "review": {"language": "python", "issue_count": len(issues), "issues": issues},
+        }
+        for path, issues in zip(FILE_PATHS, expected_issues, strict=True)
+    ]
+    assert review_inputs == sources
+    assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
+    assert_resources_closed(upstream, clients=1, responses=4)
