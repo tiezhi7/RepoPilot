@@ -387,6 +387,7 @@ def test_openapi_review_issue_exposes_new_and_existing_rule_ids(client: TestClie
         "PY_FINALLY_RETURN",
         "PY_FINALLY_LOOP_CONTROL",
         "PY_EXCEPT_BOOLEAN_OPERATOR",
+        "PY_ASSERT_TUPLE",
     }
 
 
@@ -591,6 +592,26 @@ def test_except_boolean_operator_has_exact_api_response(client: TestClient) -> N
                 "severity": "warning",
                 "line": 3,
                 "message": "异常类型中的布尔表达式会先求值。若要捕获多个异常类型，请使用元组。",
+            }
+        ],
+    }
+
+
+def test_assert_tuple_has_exact_api_response(client: TestClient) -> None:
+    code = 'def verify():\n    setup()\n    assert (\n        ready,\n        "not ready",\n    )\n'
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_ASSERT_TUPLE",
+                "severity": "warning",
+                "line": 3,
+                "message": "非空元组作为断言条件时总为真。若要附加错误消息，请写成 assert 条件, 消息。",
             }
         ],
     }

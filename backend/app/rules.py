@@ -72,6 +72,21 @@ def check_except_boolean_operator(node: ast.AST) -> ReviewIssue | None:
     return None
 
 
+def check_assert_tuple(node: ast.AST) -> ReviewIssue | None:
+    """报告条件直接为可确定非空元组的 assert。"""
+    if not isinstance(node, ast.Assert) or not isinstance(node.test, ast.Tuple):
+        return None
+    # 星号展开可能不产生元素，因此至少要有一个普通元素。
+    if all(isinstance(element, ast.Starred) for element in node.test.elts):
+        return None
+    return ReviewIssue(
+        rule_id="PY_ASSERT_TUPLE",
+        severity="warning",
+        line=node.lineno,
+        message="非空元组作为断言条件时总为真。若要附加错误消息，请写成 assert 条件, 消息。",
+    )
+
+
 def _is_identity_literal(node: ast.AST) -> bool:
     """识别直接字面量或单层带符号数字，不计算表达式的值。"""
     if isinstance(node, ast.Constant):
@@ -193,6 +208,7 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         check_bare_except,
         check_broad_except_pass,
         check_except_boolean_operator,
+        check_assert_tuple,
         check_literal_identity,
     )
     issues: list[ReviewIssue] = []

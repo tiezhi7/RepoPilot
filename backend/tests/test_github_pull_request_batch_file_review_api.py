@@ -1054,3 +1054,41 @@ def test_except_boolean_operator_is_reported_per_file_in_batch_review(
     assert review_inputs == sources
     assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
     assert_resources_closed(upstream, clients=1, responses=4)
+
+
+def test_assert_tuple_is_reported_per_file_in_batch_review(
+    api_client: TestClient,
+    upstream: MockUpstream,
+    review_inputs: list[str],
+) -> None:
+    sources = [
+        'assert (ready, "not ready")\n',
+        "def verify(checks, ready):\n"
+        "    prepare()\n"
+        "    assert (\n"
+        "        *checks,\n"
+        "        ready,\n"
+        "    )\n",
+        'assert ready, "not ready"\nassert (*checks,)\n',
+    ]
+    upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
+
+    response = api_client.post(API_PATH, json=request_body())
+
+    warning = {
+        "rule_id": "PY_ASSERT_TUPLE",
+        "severity": "warning",
+        "message": "非空元组作为断言条件时总为真。若要附加错误消息，请写成 assert 条件, 消息。",
+    }
+    expected_issues = [[{**warning, "line": 1}], [{**warning, "line": 3}], []]
+    assert response.status_code == 200
+    assert response.json()["files"] == [
+        {
+            "file_path": path,
+            "review": {"language": "python", "issue_count": len(issues), "issues": issues},
+        }
+        for path, issues in zip(FILE_PATHS, expected_issues, strict=True)
+    ]
+    assert review_inputs == sources
+    assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
+    assert_resources_closed(upstream, clients=1, responses=4)
