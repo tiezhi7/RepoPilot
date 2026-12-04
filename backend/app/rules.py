@@ -60,6 +60,18 @@ def check_broad_except_pass(node: ast.AST) -> ReviewIssue | None:
     )
 
 
+def check_except_boolean_operator(node: ast.AST) -> ReviewIssue | None:
+    """识别 except 或 except* 类型位置最外层的 and / or 表达式。"""
+    if isinstance(node, ast.ExceptHandler) and isinstance(node.type, ast.BoolOp):
+        return ReviewIssue(
+            rule_id="PY_EXCEPT_BOOLEAN_OPERATOR",
+            severity="warning",
+            line=node.lineno,
+            message="异常类型中的布尔表达式会先求值。若要捕获多个异常类型，请使用元组。",
+        )
+    return None
+
+
 def _is_identity_literal(node: ast.AST) -> bool:
     """识别直接字面量或单层带符号数字，不计算表达式的值。"""
     if isinstance(node, ast.Constant):
@@ -180,6 +192,7 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         check_print,
         check_bare_except,
         check_broad_except_pass,
+        check_except_boolean_operator,
         check_literal_identity,
     )
     issues: list[ReviewIssue] = []

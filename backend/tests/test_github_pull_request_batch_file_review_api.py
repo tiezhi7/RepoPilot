@@ -1012,3 +1012,45 @@ def test_finally_loop_control_is_reported_per_file_in_batch_review(
     assert review_inputs == sources
     assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
     assert_resources_closed(upstream, clients=1, responses=4)
+
+
+def test_except_boolean_operator_is_reported_per_file_in_batch_review(
+    api_client: TestClient,
+    upstream: MockUpstream,
+    review_inputs: list[str],
+) -> None:
+    sources = [
+        "try:\n    work()\nexcept ValueError or TypeError:\n    recover()\n",
+        (
+            "def process():\n"
+            "    try:\n"
+            "        work()\n"
+            "    except* (\n"
+            "        ValueError\n"
+            "        and TypeError\n"
+            "    ):\n"
+            "        recover()\n"
+        ),
+        "try:\n    work()\nexcept (ValueError, TypeError):\n    recover()\n",
+    ]
+    upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
+
+    response = api_client.post(API_PATH, json=request_body())
+
+    warning = {
+        "rule_id": "PY_EXCEPT_BOOLEAN_OPERATOR",
+        "severity": "warning",
+        "message": "异常类型中的布尔表达式会先求值。若要捕获多个异常类型，请使用元组。",
+    }
+    expected_issues = [[{**warning, "line": 3}], [{**warning, "line": 4}], []]
+    assert response.status_code == 200
+    assert response.json()["files"] == [
+        {
+            "file_path": path,
+            "review": {"language": "python", "issue_count": len(issues), "issues": issues},
+        }
+        for path, issues in zip(FILE_PATHS, expected_issues, strict=True)
+    ]
+    assert review_inputs == sources
+    assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
+    assert_resources_closed(upstream, clients=1, responses=4)

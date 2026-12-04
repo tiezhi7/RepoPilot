@@ -386,6 +386,7 @@ def test_openapi_review_issue_exposes_new_and_existing_rule_ids(client: TestClie
         "PY_DUPLICATE_DICT_STRING_KEY",
         "PY_FINALLY_RETURN",
         "PY_FINALLY_LOOP_CONTROL",
+        "PY_EXCEPT_BOOLEAN_OPERATOR",
     }
 
 
@@ -570,6 +571,26 @@ def test_finally_loop_control_has_exact_api_response(client: TestClient) -> None
                 "severity": "warning",
                 "line": 5,
                 "message": "finally 中的 break 或 continue 可能让异常无法继续向外传播。",
+            }
+        ],
+    }
+
+
+def test_except_boolean_operator_has_exact_api_response(client: TestClient) -> None:
+    code = "try:\n    work()\nexcept ValueError or TypeError:\n    recover()\n"
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_EXCEPT_BOOLEAN_OPERATOR",
+                "severity": "warning",
+                "line": 3,
+                "message": "异常类型中的布尔表达式会先求值。若要捕获多个异常类型，请使用元组。",
             }
         ],
     }

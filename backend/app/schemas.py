@@ -30,6 +30,7 @@ class ReviewIssue(BaseModel):
         "PY_DUPLICATE_DICT_STRING_KEY",
         "PY_FINALLY_RETURN",
         "PY_FINALLY_LOOP_CONTROL",
+        "PY_EXCEPT_BOOLEAN_OPERATOR",
     ]
     severity: Literal["error", "warning", "info"]
     line: int = Field(ge=1)
