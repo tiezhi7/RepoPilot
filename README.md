@@ -26,7 +26,7 @@ Day 10 已实现 PR 请求/响应模型、受限客户端、同步路由及离�
 
 **Day 19 新增 `PY_FINALLY_LOOP_CONTROL`，提示 `finally` 中直接 `break` 或 `continue` 可能阻断异常传播。** 当时有八个业务路由和十九项 HTTP 冒烟。Windows 和 Debian 锁定开发环境各通过 2806 项测试，本地运行镜像通过十九项 HTTP 检查及清理。功能提交 `3fc980bc4895110329df15f24f68db5c3e7352ef` 已推送，Backend CI #31 的 Backend checks 和 Docker checks 均通过。
 
-**Day 20 新增异常捕获规则 `PY_EXCEPT_BOOLEAN_OPERATOR`。** 当 `except` 或 `except*` 的异常类型直接使用 `and`、`or` 时，提醒用元组捕获多个类型。当前有八个业务路由和二十项 HTTP 冒烟。Windows 和 Debian 锁定开发环境各通过 2825 项测试，本地 Docker 通过二十项真实 HTTP 检查及清理。Day 20 功能尚未提交，远程 CI 待验收。
+**Day 20 新增异常捕获规则 `PY_EXCEPT_BOOLEAN_OPERATOR`。** 当 `except` 或 `except*` 的异常类型直接使用 `and`、`or` 时，提醒用元组捕获多个类型。当前有八个业务路由和二十项 HTTP 冒烟。Windows 和 Debian 锁定开发环境各通过 2825 项测试，本地 Docker 通过二十项真实 HTTP 检查及清理。功能提交 `034fa78bc083f9478cbcb24ca69d26a15f5cd435` 已推送，Backend CI #33 的 Backend checks 和 Docker checks 均通过。
 
 本页按各次验收的提交和环境记录结果。Day 10 第八批当时只更新文档，其整理的修复前本地验收基于 `27d0bdc4842c37a2bf735ad629ca77016667ff89` 加当时八项未提交改动，该旧 HEAD 本身不包含 Day 10 功能。Day 4—Day 9 的历史提交绑定、数字、失败和警告分别保留。有效 PR 的真实上游请求另见下文最小实网验收记录。
 
@@ -196,7 +196,7 @@ Day 10 已实现 PR 请求/响应模型、受限客户端、同步路由及离�
 
 - 固定规则编号增至十一种。`PY_EXCEPT_BOOLEAN_OPERATOR` 在异常处理器的起始行报告一条 `warning`，包括多行写法。
 - 新增 13 项规则用例，覆盖 `except`、`except*`、匹配边界和源码不执行。源码 API 与 PR 批量 API 核对精确响应，新增冒烟样例验证多行异常类型的警告。
-- 本地验收绑定到 HEAD `1a5fbe8344296912af70be846762f52b6a827eb8` 加当时七项工作区改动，结果见 Day 20 本地验收记录。
+- 本地验收绑定到 HEAD `1a5fbe8344296912af70be846762f52b6a827eb8` 加当时七项工作区改动。Backend CI #33 的结果另绑定 Day 20 功能提交，详见远程验收记录。
 
 以上为已有功能、配置与已完成的验收。后面的“下一阶段计划”尚未实施。
 
@@ -1390,7 +1390,7 @@ URL、文件路径、PR 编号和页码纯验证函数本身不进行 DNS 或 HT
 - **PR 文件列表只是单页元数据。** 每次最多 30 项，页码上限 100 是项目策略；不自动翻页、不声明总数或下一页、不保证跨页快照一致性。原始响应中的 `patch` 计入大小限制，但不返回或审查；文件名也不是经验证的 Python 下载路径。
 - **网络配置固定。** `trust_env=False`，不会自动采用环境代理或自定义证书变量；需要代理或企业证书的环境可能无法直接连接。2026-10-30 已完成最小应用实网验收，但期间也遇到匿名限流和连接超时，不保证所有网络环境或后续请求始终可用；其他机器访问和生产部署仍未验收。
 - **本机监听验收范围有限。** Day 7—Day 9 当时只验证健康、文档及源码审查，未调用当时两个 GitHub 路由。Day 10 十项容器 HTTP 增加 PR 非法编号的 422，Day 11 十一项增加非法文件页码，Day 12 十二项增加非法 PR 文件路径，Day 13 十三项增加空批量路径列表，Day 14 十四项再增加本地源码的可变默认参数检查，Day 15 十五项增加广泛捕获后仅 pass 的本地源码检查，Day 16 十六项增加字面量身份比较检查，Day 17 十七项增加重复字典字符串键检查，Day 18 十八项增加 `finally` 中直接 `return` 检查，Day 19 十九项增加直接 `continue` 检查，Day 20 二十项增加异常类型中的布尔表达式检查。各次本机容器 HTTP 未执行有效上游查询。有效 PR 实网和其他机器的访问情况各自验收。
-- **CI 验证范围有限。** CI #11、CI #14、CI #16、CI #18、CI #21、CI #23、CI #25、CI #27、CI #29 和 CI #31 分别绑定 Day 10—Day 19 的指定功能提交，均验证两个 job，不自动覆盖后续提交或本次未提交的文档修改。Day 19 的 CI #31 已验证 Ubuntu 开发环境及运行镜像的十九项本机 HTTP。CI 的 PR 请求只检查非法输入。Day 9 原验收器退出 1 与后续端口补查分别保留；Day 10 概览、Day 11 文件列表、Day 12 头提交单文件及 Day 13 两个指定文件的批量审查另有 Windows 进程内实网记录。Ubuntu 原生纯运行环境、有效 PR 经监听或容器端口访问、镜像发布、其他机器访问和生产部署仍待单独验收。
+- **CI 验证范围有限。** CI #11、CI #14、CI #16、CI #18、CI #21、CI #23、CI #25、CI #27、CI #29、CI #31 和 CI #33 分别绑定 Day 10—Day 20 的指定功能提交，均验证两个 job，不自动覆盖后续提交或本次未提交的文档修改。Day 20 的 CI #33 已验证 Ubuntu 开发环境及运行镜像的二十项回环 HTTP。CI 的 PR 请求只检查非法输入。Day 9 原验收器退出 1 与后续端口补查分别保留；Day 10 概览、Day 11 文件列表、Day 12 头提交单文件及 Day 13 两个指定文件的批量审查另有 Windows 进程内实网记录。Ubuntu 原生纯运行环境、有效 PR 经监听或容器端口访问、镜像发布、其他机器访问和生产部署仍待单独验收。
 - **没有 AI 审查。** 不调用 LLM（大语言模型）或付费 AI API，不生成 AI 修复建议。
 - **没有产品前端、数据库或审查记录持久化。** `/docs` 是 FastAPI 提供的接口调试文档。
 
@@ -2968,7 +2968,29 @@ Docker checks 在 Ubuntu 24.04.5 LTS 上使用 Docker CLI/Engine 28.0.4、buildx
 
 容器使用默认启动配置、bridge 网络且无挂载，仅发布 `127.0.0.1:65158 → 8000/tcp`。Windows CPython 3.14.6 运行原版脚本一次，耗时 **0.719 秒**，首次就绪探测成功。**二十项真实 HTTP 全部通过，15 项返回 200，5 项返回 422。** 异常类型样例的第 3 行返回一条 `PY_EXCEPT_BOOLEAN_OPERATOR` warning。四个 PR 场景验证非法输入。
 
-`docker stop -t 10` 退出 0，耗时 **0.642 秒**。容器自身退出码为 0，关闭日志完整。普通删除后无残留，Windows TCP 监听表确认端口已释放。验收前后 48 个项目文件的清单、大小和 SHA-256 一致。记录保存在项目外的 `RepoPilot-Day20-RuntimeHTTP-g4k00fua`。验收时功能尚未提交，Day 20 的远程 CI 与有效 PR 实网仍待单独验证。
+`docker stop -t 10` 退出 0，耗时 **0.642 秒**。容器自身退出码为 0，关闭日志完整。普通删除后无残留，Windows TCP 监听表确认端口已释放。验收前后 48 个项目文件的清单、大小和 SHA-256 一致。记录保存在项目外的 `RepoPilot-Day20-RuntimeHTTP-g4k00fua`。验收时功能尚未提交。后续提交与远程 CI 结果见下节。
+
+### Day 20 提交、推送与远程 CI 验收记录（绑定指定提交）
+
+Day 20 的功能提交为 `034fa78bc083f9478cbcb24ca69d26a15f5cd435`，提交信息为 `feat: flag boolean operators in exception handlers`，直接父提交为 `1a5fbe8344296912af70be846762f52b6a827eb8`。提交包含八个复核过的文件，新增 314 行、删除 22 行。
+
+用只读查询核对远端父提交后，一次普通推送成功，退出码为 0。Windows 本机代理仅对本次 Git 命令生效。远端 `day4/github-api` 和 CI 的 `head_sha` 均为上述完整 SHA。工作流 `.github/workflows/backend-ci.yml` 由 `push` 触发，Run ID 为 `47383001711`，第 1 次尝试以 `completed / success` 结束，两个 job 的全部步骤成功。日志查询曾短暂中断，重试后已读取两个 job 的实际日志。[Backend CI #33](https://github.com/tiezhi7/RepoPilot/actions/runs/47383001711)
+
+| Backend checks | CI #33 实际结果 |
+| --- | --- |
+| 环境 | Ubuntu 24.04.5 LTS、CPython 3.12.16 x64，独立 `backend/.venv`，pip 26.1.2 |
+| 依赖安装 | 从官方 PyPI 安装 Linux 开发锁的 39 个包，启用 `--require-hashes --only-binary=:all:` |
+| `pip check` | `No broken requirements found.` |
+| Ruff 和格式检查 | `All checks passed!`，35 个文件格式合规 |
+| mypy | 6 个源文件通过 |
+| pytest | **2825 passed in 24.12s**，未报告失败、跳过或测试警告 |
+| app 行覆盖率 | **940/941，约 99.89%**，唯一未覆盖行是 `app/github_client.py:328`，`rules.py` 为 76/76 |
+
+Docker checks 使用 Ubuntu 24.04.5 LTS、Docker CLI/Engine 28.0.4、buildx 0.39.1 和宿主机 Python 3.12.16。构建日志显示创建虚拟环境、按运行锁安装依赖和复制源码均实际执行，构建中的 `pip check` 通过。Build IID 与实际镜像 ID 同为 `sha256:d3f4a6bee5b6fc372fe13fb7411f6ad512bfb05e032736e3913c88d8983f3802`。
+
+工作流核对本次容器归属、默认启动配置、用户 `10001:10001`、工作目录 `/app`、无挂载及唯一端口映射 `127.0.0.1:32768 → 8000/tcp`。前两次就绪探测遇到连接重置，第三次返回 200。**二十项真实 HTTP 检查全部通过，15 项返回 200，5 项返回 422。** 新增样例在第 3 行返回一条 `PY_EXCEPT_BOOLEAN_OPERATOR` warning，四个 PR 场景验证非法输入。
+
+容器为 `Running=false`、`Status=exited`、`ExitCode=0`、`OOMKilled=false`。关闭日志完整，普通删除及残留检查通过。日志未单独打印 `docker stop` 命令的数值退出码。推送前后，48 个项目文件的清单、大小和 SHA-256 一致，工作区干净。CI #33 的验收范围为 Ubuntu 开发环境、镜像构建和容器回环 HTTP。有效 PR 实网、镜像发布及生产部署各自验收。
 
 ## Ruff 代码质量检查与格式检查
 
@@ -3030,7 +3052,7 @@ Docker job 总时限为 **20 分钟**，显式设置 Bash 和默认工作目录 
 | 镜像身份 | 从构建 IID 核实实际本地镜像 ID，保存于 `RUNNER_TEMP` 的本次状态目录；按该 ID 启动，不使用历史镜像 ID |
 | 容器启动 | `--pull=never`、唯一名称及 `io.repopilot.ci-owner` 归属标签、`--cidfile`、bridge 网络，仅动态发布 `127.0.0.1::8000/tcp`；保留默认 CMD、用户和工作目录，无挂载，不使用 `--rm` |
 | 配置核对 | 检查完整 ID、名称、归属标签、镜像 ID、用户 `10001:10001`、工作目录 `/app`、默认 CMD/Entrypoint、无挂载及唯一端口映射，从实际 inspect 读取并校验宿主机端口 |
-| HTTP 冒烟 | 在 `backend` 执行 `python -B scripts/smoke_http.py --port <实际宿主机端口>`；步骤时限 2 分钟，读取对应版本的脚本；当前二十项包含异常类型中的布尔表达式、字面量身份比较、重复字典字符串键和两个 `finally` 检查，保留非法 PR 编号、文件页码、PR 文件路径和空批量路径列表，不执行有效上游 GitHub 查询；Day 12 十二项由 CI #16 验证，Day 13 十三项由功能提交对应的 CI #18 验证，Day 14 十四项已由功能提交对应的 CI #21 验证，Day 15 十五项已由功能提交对应的 CI #23 验证，Day 16 十六项已分别在本地容器和对应功能提交的 CI #25 通过；Day 17 十七项已分别在本地容器和对应功能提交的 CI #27 通过。Day 18 十八项已分别在本地容器和功能提交的 CI #29 通过。Day 19 十九项已分别在本地容器和功能提交的 CI #31 通过。Day 20 二十项已通过本机容器检查，远程 CI 待验收 |
+| HTTP 冒烟 | 在 `backend` 执行 `python -B scripts/smoke_http.py --port <实际宿主机端口>`；步骤时限 2 分钟，读取对应版本的脚本；当前二十项包含异常类型中的布尔表达式、字面量身份比较、重复字典字符串键和两个 `finally` 检查，保留非法 PR 编号、文件页码、PR 文件路径和空批量路径列表，不执行有效上游 GitHub 查询；Day 12 十二项由 CI #16 验证，Day 13 十三项由功能提交对应的 CI #18 验证，Day 14 十四项已由功能提交对应的 CI #21 验证，Day 15 十五项已由功能提交对应的 CI #23 验证，Day 16 十六项已分别在本地容器和对应功能提交的 CI #25 通过；Day 17 十七项已分别在本地容器和对应功能提交的 CI #27 通过。Day 18 十八项已分别在本地容器和功能提交的 CI #29 通过。Day 19 十九项已分别在本地容器和功能提交的 CI #31 通过。Day 20 二十项已分别在本机容器和功能提交的 CI #33 通过 |
 | 日志与清理 | 独立 `if: always()` 步骤，时限 3 分钟，工作目录改为 `${{ runner.temp }}`，不依赖源码目录存在；核对本次容器归属，收集停止前后日志，执行 `docker stop -t 10`，读取停止状态后普通删除本批已停止容器 |
 
 冒烟脚本只允许端口 `1–65535`，目标主机固定为 `127.0.0.1`；使用 `http.client` 建立真实 HTTP 连接，不使用环境代理或自动跟随重定向，连接在成功或异常时关闭。连接和读写操作设置最长 5 秒超时，就绪探测按剩余期限收紧，就绪等待最多 45 秒；仅就绪探测有限重试，业务响应不符合预期立即非零退出，逐项输出检查名称、状态码和结果。
@@ -3039,19 +3061,19 @@ Docker job 总时限为 **20 分钟**，显式设置 Bash 和默认工作目录 
 
 构建阶段需要访问基础镜像源和 PyPI；HTTP 场景仅访问本机端口，不加载外部 CDN。当前脚本会调用 PR 业务路由的非法输入边界，但不执行有效上游 GitHub 查询，因此不能将整个 job 称为完全断网验收。没有镜像发布步骤。
 
-**Day 9 当时的 Docker 配置和九项脚本随提交 `130d64ff90caf7dac2e7e78f4731f07f6d757315` 推送，并通过 Backend CI #9 的两个 job。** 工作流文件未因 Day 10—Day 19 的这些功能改动而调整，会调用对应版本的脚本。Day 10 十项脚本由提交 `9ca16fe01532966fd1ce3dc44639b9272ca49c53` 的 CI #11 验证；Day 11 十一项脚本由提交 `7d570a64dc159de0553034143efc1c48920a1efb` 的 CI #14 验证；Day 12 十二项脚本已由提交 `85273c9de67f22cdb799975b571a00e0bc8666b1` 的 CI #16 验证；Day 13 十三项脚本已随提交 `14bf93ecf22216294ebd02bfbee402e699697012` 推送并通过 CI #18；Day 14 十四项脚本已随提交 `e2e4a20325cd6df08dc6c56cd62d0ca892c01fd6` 推送并通过 CI #21。Day 15 十五项脚本已随提交 `19c428b804f73a3e834a310e9174c55c6ae517db` 推送并通过 CI #23。Day 16 十六项脚本已随提交 `68cc0f72f1686f88ef184f6803b7ce66edd987ee` 推送并通过 CI #25。Day 17 十七项脚本已随提交 `d5302c8ec45509dc1c3bec9e7518cf4b45957450` 推送并通过 CI #27。Day 18 的十八项脚本已通过本机容器 HTTP 和功能提交 `e3ddd4dc51e1bf1913c7c23abcfda1ec4726d613` 的 CI #29 验收。Day 19 的十九项脚本已通过本机容器 HTTP 和功能提交 `3fc980bc4895110329df15f24f68db5c3e7352ef` 的 CI #31 验收。旧 CI #9/#10 仍只对应其自身提交。本批仅依据已有记录同步 README，没有修改 CI、重新查询远程或执行验收。
+**Day 9 当时的 Docker 配置和九项脚本随提交 `130d64ff90caf7dac2e7e78f4731f07f6d757315` 推送，并通过 Backend CI #9 的两个 job。** 工作流文件未因 Day 10—Day 20 的这些功能改动而调整，会调用对应版本的脚本。Day 10 十项脚本由提交 `9ca16fe01532966fd1ce3dc44639b9272ca49c53` 的 CI #11 验证；Day 11 十一项脚本由提交 `7d570a64dc159de0553034143efc1c48920a1efb` 的 CI #14 验证；Day 12 十二项脚本已由提交 `85273c9de67f22cdb799975b571a00e0bc8666b1` 的 CI #16 验证；Day 13 十三项脚本已随提交 `14bf93ecf22216294ebd02bfbee402e699697012` 推送并通过 CI #18；Day 14 十四项脚本已随提交 `e2e4a20325cd6df08dc6c56cd62d0ca892c01fd6` 推送并通过 CI #21。Day 15 十五项脚本已随提交 `19c428b804f73a3e834a310e9174c55c6ae517db` 推送并通过 CI #23。Day 16 十六项脚本已随提交 `68cc0f72f1686f88ef184f6803b7ce66edd987ee` 推送并通过 CI #25。Day 17 十七项脚本已随提交 `d5302c8ec45509dc1c3bec9e7518cf4b45957450` 推送并通过 CI #27。Day 18 的十八项脚本已通过本机容器 HTTP 和功能提交 `e3ddd4dc51e1bf1913c7c23abcfda1ec4726d613` 的 CI #29 验收。Day 19 的十九项脚本已通过本机容器 HTTP 和功能提交 `3fc980bc4895110329df15f24f68db5c3e7352ef` 的 CI #31 验收。Day 20 的二十项脚本已通过本机容器 HTTP 和功能提交 `034fa78bc083f9478cbcb24ca69d26a15f5cd435` 的 CI #33 验收。旧 CI #9/#10 仍只对应其自身提交。本批仅依据已有记录同步 README，没有修改 CI、重新查询远程或执行验收。
 
 **此前 Day 4 远程验收记录：** 提交 `d584a95d48281ec19fa3429f90378366f2081c88` 已推送，Backend CI 成功，见[历史运行记录](https://github.com/tiezhi7/RepoPilot/actions/runs/40859087524)。该链接只代表 Day 4；Day 5 的成功运行是上文另列的 Backend CI #4。**本批文档同步未访问或重新查询这些运行。** CI 成功本身不能替代应用实网验收，后者按上文记录的场景单独完成。
 
 Day 4、Day 5 和 Day 6 的远程结果分别绑定各自历史提交。Day 6 的依赖声明、四份锁、CI 和文档调整对应提交 `2b0a4d9403d7831e04123c12181b6719eea75c79`，已推送并通过 Backend CI #5 的 Ubuntu 开发环境验证。Day 7 本机 HTTP 记录另绑定 `5fa9a40c1dd4f938a43737e892ebd637ff7f6663`。本批 README 同步属于此后的独立文档改动，不改变历史运行的 `head_sha`，也不把已有 CI 成功结论自动延伸到其他提交。
 
-查看已记录的运行时，可在仓库页面选择 **Actions → Backend CI → 对应运行记录 → Backend checks**，核对完整提交 SHA，再展开环境版本、严格安装、`pip check` 和四项检查的实际日志。查看 CI #9、CI #11、CI #14、CI #16、CI #18、CI #21、CI #23、CI #25、CI #27、CI #29 或 CI #31 时还需单独检查 **Docker checks** 的构建、HTTP 与清理步骤。后续提交同样按自身 SHA 核对，不能用另一个 job 或旧 SHA 的成功代替。本批没有重新访问这些页面。参见 [GitHub 查看工作流运行历史](https://docs.github.com/en/actions/how-tos/monitor-workflows/view-workflow-run-history)。
+查看已记录的运行时，可在仓库页面选择 **Actions → Backend CI → 对应运行记录 → Backend checks**，核对完整提交 SHA，再展开环境版本、严格安装、`pip check` 和四项检查的实际日志。查看 CI #9、CI #11、CI #14、CI #16、CI #18、CI #21、CI #23、CI #25、CI #27、CI #29、CI #31 或 CI #33 时还需单独检查 **Docker checks** 的构建、HTTP 与清理步骤。后续提交同样按自身 SHA 核对，不能用另一个 job 或旧 SHA 的成功代替。本批没有重新访问这些页面。参见 [GitHub 查看工作流运行历史](https://docs.github.com/en/actions/how-tos/monitor-workflows/view-workflow-run-history)。
 
 ## 下一阶段计划（尚未实施）
 
-Day 15 功能已随提交 `19c428b804f73a3e834a310e9174c55c6ae517db` 提交并推送，CI #23 的两个 job 均成功；本地与远程验收分别保留各自版本和环境，Day 13 的有效批量实网也保留原绑定。Day 16 功能已随提交 `68cc0f72f1686f88ef184f6803b7ce66edd987ee` 推送并通过 CI #25 的两个 job。Day 17 功能已随提交 `d5302c8ec45509dc1c3bec9e7518cf4b45957450` 推送并通过 CI #27 的两个 job。Day 18 功能已随提交 `e3ddd4dc51e1bf1913c7c23abcfda1ec4726d613` 推送并通过 CI #29 的两个 job。Day 19 功能已随提交 `3fc980bc4895110329df15f24f68db5c3e7352ef` 推送并通过 CI #31 的两个 job。本次 README 同步使用已有验收记录，文档改动尚未提交。此前各日的失败和警告继续保留，尤其 Day 9 原验收器退出 `1`、Day 12 推送命令退出 `1`、下载截断和 TLS 中断，不因最终取得验收结果而改写或宣称根因已修复。
+Day 15 功能已随提交 `19c428b804f73a3e834a310e9174c55c6ae517db` 提交并推送，CI #23 的两个 job 均成功；本地与远程验收分别保留各自版本和环境，Day 13 的有效批量实网也保留原绑定。Day 16 功能已随提交 `68cc0f72f1686f88ef184f6803b7ce66edd987ee` 推送并通过 CI #25 的两个 job。Day 17 功能已随提交 `d5302c8ec45509dc1c3bec9e7518cf4b45957450` 推送并通过 CI #27 的两个 job。Day 18 功能已随提交 `e3ddd4dc51e1bf1913c7c23abcfda1ec4726d613` 推送并通过 CI #29 的两个 job。Day 19 功能已随提交 `3fc980bc4895110329df15f24f68db5c3e7352ef` 推送并通过 CI #31 的两个 job。Day 20 功能已推送并通过 CI #33 的两个 job。本次 README 同步使用已有验收记录，文档改动尚未提交。此前各日的失败和警告继续保留，尤其 Day 9 原验收器退出 `1`、Day 12 推送命令退出 `1`、下载截断和 TLS 中断，不因最终取得验收结果而改写或宣称根因已修复。
 
-1. 只读复核 Day 20 的累计差异，再安排本地功能提交。后续推送时按该提交的完整 SHA 核对两个 CI job。
+1. 只读复核本次 README 差异，再安排本地文档提交。后续推送按文档提交的完整 SHA 核对两个 CI job，CI #33 继续绑定 Day 20 功能提交。
 2. 如需验证有效 PR 批量请求经监听服务或容器端口访问，另行限定公开仓库、PR、路径与请求次数；现有 Windows 进程内有效批量实网记录和当前二十项本机 HTTP 记录各自绑定验收版本与运行环境。
 3. 如需验证 Ubuntu 原生纯运行环境，另建干净环境仅安装运行锁并独立验收，不能以 39 包开发环境或 Debian 容器代替。
 4. 镜像发布、其他机器访问/访问限制和生产部署分别确定范围并授权验收，不从本机 `127.0.0.1`、离线测试或历史 CI 推导通过。
