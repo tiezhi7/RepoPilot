@@ -389,6 +389,7 @@ def test_openapi_review_issue_exposes_new_and_existing_rule_ids(client: TestClie
         "PY_EXCEPT_BOOLEAN_OPERATOR",
         "PY_ASSERT_TUPLE",
         "PY_RAISE_LITERAL",
+        "PY_RAISE_CAUSE_LITERAL",
     }
 
 
@@ -633,6 +634,26 @@ def test_raise_literal_has_exact_api_response(client: TestClient) -> None:
                 "severity": "error",
                 "line": 2,
                 "message": 'raise 不能抛出常量字面量，请使用异常类或异常实例，例如 ValueError("错误说明")。',
+            }
+        ],
+    }
+
+
+def test_raise_cause_literal_has_exact_api_response(client: TestClient) -> None:
+    code = 'def fail():\n    raise ValueError() from (\n        "cause"\n    )\n'
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_RAISE_CAUSE_LITERAL",
+                "severity": "error",
+                "line": 3,
+                "message": "raise from 的异常原因必须是异常类、异常实例或 None，不能使用其他常量字面量。",
             }
         ],
     }

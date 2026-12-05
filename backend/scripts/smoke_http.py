@@ -224,6 +224,14 @@ def run(port: int) -> None:
     )
     review(
         port,
+        "异常原因为常量字面量",
+        'prepare()\nraise ValueError() from (\n    "cause"\n)\n',
+        "PY_RAISE_CAUSE_LITERAL",
+        "error",
+        expected_line=3,
+    )
+    review(
+        port,
         "字面量身份比较",
         'result = (\n    value\n    is "ready"\n)\n',
         "PY_LITERAL_IDENTITY",
@@ -375,11 +383,11 @@ def run(port: int) -> None:
     print("PASS PR 批量文件路径验证", flush=True)
 
     health(port, "最后健康检查")
-    print("PASS 全部二十二项真实 HTTP 检查", flush=True)
+    print("PASS 全部二十三项真实 HTTP 检查", flush=True)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查本机容器端口的二十二项真实 HTTP 行为")
+    parser = argparse.ArgumentParser(description="检查本机容器端口的二十三项真实 HTTP 行为")
     parser.add_argument("--port", required=True, type=port_number, help="宿主机端口，1–65535")
     args = parser.parse_args()
     try:

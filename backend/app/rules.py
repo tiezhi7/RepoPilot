@@ -99,6 +99,22 @@ def check_raise_literal(node: ast.AST) -> ReviewIssue | None:
     return None
 
 
+def check_raise_cause_literal(node: ast.AST) -> ReviewIssue | None:
+    """识别 raise from 后除 None 外的直接常量。"""
+    if (
+        isinstance(node, ast.Raise)
+        and isinstance(node.cause, ast.Constant)
+        and node.cause.value is not None
+    ):
+        return ReviewIssue(
+            rule_id="PY_RAISE_CAUSE_LITERAL",
+            severity="error",
+            line=node.cause.lineno,
+            message="raise from 的异常原因必须是异常类、异常实例或 None，不能使用其他常量字面量。",
+        )
+    return None
+
+
 def _is_identity_literal(node: ast.AST) -> bool:
     """识别直接字面量或单层带符号数字，不计算表达式的值。"""
     if isinstance(node, ast.Constant):
@@ -222,6 +238,7 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         check_except_boolean_operator,
         check_assert_tuple,
         check_raise_literal,
+        check_raise_cause_literal,
         check_literal_identity,
     )
     issues: list[ReviewIssue] = []

@@ -50,6 +50,7 @@ EXCEPT_BOOLEAN_OPERATOR_REQUEST = {
 }
 ASSERT_TUPLE_REQUEST = {"code": 'setup()\nassert (\n    ready,\n    "not ready",\n)\n'}
 RAISE_LITERAL_REQUEST = {"code": 'prepare()\nraise (\n    "bad input"\n) from None\n'}
+RAISE_CAUSE_LITERAL_REQUEST = {"code": 'prepare()\nraise ValueError() from (\n    "cause"\n)\n'}
 LITERAL_IDENTITY_CODE = 'result = (\n    value\n    is "ready"\n)\n'
 LITERAL_IDENTITY_REQUEST = {"code": LITERAL_IDENTITY_CODE}
 DUPLICATE_DICT_STRING_KEY_REQUEST = {
@@ -61,7 +62,7 @@ FINALLY_RETURN_REQUEST = {
 FINALLY_LOOP_CONTROL_REQUEST = {
     "code": "for item in items:\n    try:\n        work(item)\n    finally:\n        continue\n"
 }
-SUCCESS_MESSAGE = "PASS 全部二十二项真实 HTTP 检查"
+SUCCESS_MESSAGE = "PASS 全部二十三项真实 HTTP 检查"
 
 
 def mutable_default_response() -> dict[str, object]:
@@ -134,6 +135,21 @@ def raise_literal_response() -> dict[str, object]:
                 "severity": "error",
                 "line": 2,
                 "message": 'raise 不能抛出常量字面量，请使用异常类或异常实例，例如 ValueError("错误说明")。',
+            }
+        ],
+    }
+
+
+def raise_cause_literal_response() -> dict[str, object]:
+    return {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_RAISE_CAUSE_LITERAL",
+                "severity": "error",
+                "line": 3,
+                "message": "raise from 的异常原因必须是异常类、异常实例或 None，不能使用其他常量字面量。",
             }
         ],
     }
@@ -220,6 +236,7 @@ class Scenario:
     except_boolean_operator_body: object = field(default_factory=except_boolean_operator_response)
     assert_tuple_body: object = field(default_factory=assert_tuple_response)
     raise_literal_body: object = field(default_factory=raise_literal_response)
+    raise_cause_literal_body: object = field(default_factory=raise_cause_literal_response)
     literal_identity_status: int = 200
     literal_identity_body: object = field(default_factory=literal_identity_response)
     duplicate_dict_string_key_status: int = 200
@@ -276,6 +293,8 @@ def response_for(scenario: Scenario, method: str, path: str, payload: object) ->
             return 200, scenario.assert_tuple_body
         if payload == RAISE_LITERAL_REQUEST:
             return 200, scenario.raise_literal_body
+        if payload == RAISE_CAUSE_LITERAL_REQUEST:
+            return 200, scenario.raise_cause_literal_body
         if payload == LITERAL_IDENTITY_REQUEST:
             return scenario.literal_identity_status, scenario.literal_identity_body
         if payload == DUPLICATE_DICT_STRING_KEY_REQUEST:
@@ -403,7 +422,7 @@ def run_smoke(
 
 
 @pytest.mark.parametrize("extra_route", [False, True], ids=["eight-routes", "allows-future-route"])
-def test_twenty_two_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
+def test_twenty_three_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
     scenario = Scenario(extra_route=extra_route)
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path)
@@ -423,6 +442,7 @@ def test_twenty_two_checks_send_expected_requests(tmp_path: Path, extra_route: b
         "异常类型中的布尔表达式",
         "断言条件为元组",
         "抛出常量字面量",
+        "异常原因为常量字面量",
         "字面量身份比较",
         "重复字典字符串键",
         "finally 中直接 return",
@@ -448,6 +468,7 @@ def test_twenty_two_checks_send_expected_requests(tmp_path: Path, extra_route: b
         ("POST", "/api/v1/reviews", EXCEPT_BOOLEAN_OPERATOR_REQUEST),
         ("POST", "/api/v1/reviews", ASSERT_TUPLE_REQUEST),
         ("POST", "/api/v1/reviews", RAISE_LITERAL_REQUEST),
+        ("POST", "/api/v1/reviews", RAISE_CAUSE_LITERAL_REQUEST),
         ("POST", "/api/v1/reviews", LITERAL_IDENTITY_REQUEST),
         ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST),
         ("POST", "/api/v1/reviews", FINALLY_RETURN_REQUEST),
@@ -733,7 +754,7 @@ def test_optimized_python_still_checks_batch_path_list(
     assert scenario.requests.count(("GET", "/health", None)) == 1
 
 
-def test_optimized_python_completes_all_twenty_two_checks(tmp_path: Path) -> None:
+def test_optimized_python_completes_all_twenty_three_checks(tmp_path: Path) -> None:
     scenario = Scenario()
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path, optimized=True)
@@ -742,7 +763,7 @@ def test_optimized_python_completes_all_twenty_two_checks(tmp_path: Path) -> Non
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stderr == ""
     assert SUCCESS_MESSAGE in result.stdout
-    assert len(scenario.requests) == 22
+    assert len(scenario.requests) == 23
     assert scenario.requests[-2:] == [
         ("POST", BATCH_REVIEW_PATH, BATCH_REVIEW_REQUEST),
         ("GET", "/health", None),
@@ -752,6 +773,7 @@ def test_optimized_python_completes_all_twenty_two_checks(tmp_path: Path) -> Non
     assert ("POST", "/api/v1/reviews", EXCEPT_BOOLEAN_OPERATOR_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", ASSERT_TUPLE_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", RAISE_LITERAL_REQUEST) in scenario.requests
+    assert ("POST", "/api/v1/reviews", RAISE_CAUSE_LITERAL_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", LITERAL_IDENTITY_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", FINALLY_RETURN_REQUEST) in scenario.requests
@@ -1179,4 +1201,36 @@ def test_optimized_smoke_rejects_wrong_raise_literal_result(
     assert f"抛出常量字面量 {message}" in result.stderr
     assert SUCCESS_MESSAGE not in result.stdout
     assert scenario.requests[-1] == ("POST", "/api/v1/reviews", RAISE_LITERAL_REQUEST)
+    assert scenario.requests.count(("GET", "/health", None)) == 1
+
+
+@pytest.mark.parametrize(
+    ("response_changes", "issue_changes", "message"),
+    [
+        ({"issue_count": 0, "issues": []}, {}, "应恰好包含一个问题"),
+        ({}, {"rule_id": "PY_RAISE_LITERAL"}, "rule_id 不正确"),
+        ({}, {"severity": "warning"}, "severity 不正确"),
+        ({}, {"line": 2}, "行号应为 3"),
+    ],
+)
+def test_optimized_smoke_rejects_wrong_raise_cause_literal_result(
+    tmp_path: Path,
+    response_changes: dict[str, object],
+    issue_changes: dict[str, object],
+    message: str,
+) -> None:
+    body = raise_cause_literal_response()
+    issues = body["issues"]
+    assert isinstance(issues, list) and isinstance(issues[0], dict)
+    issues[0].update(issue_changes)
+    body.update(response_changes)
+    scenario = Scenario(raise_cause_literal_body=body)
+    with local_server(scenario) as port:
+        result = run_smoke(port, tmp_path, optimized=True)
+
+    assert "-O" in result.args
+    assert result.returncode == 1
+    assert f"异常原因为常量字面量 {message}" in result.stderr
+    assert SUCCESS_MESSAGE not in result.stdout
+    assert scenario.requests[-1] == ("POST", "/api/v1/reviews", RAISE_CAUSE_LITERAL_REQUEST)
     assert scenario.requests.count(("GET", "/health", None)) == 1
