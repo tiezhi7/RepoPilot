@@ -87,6 +87,18 @@ def check_assert_tuple(node: ast.AST) -> ReviewIssue | None:
     )
 
 
+def check_raise_literal(node: ast.AST) -> ReviewIssue | None:
+    """识别 raise 直接抛出的常量字面量。"""
+    if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Constant):
+        return ReviewIssue(
+            rule_id="PY_RAISE_LITERAL",
+            severity="error",
+            line=node.lineno,
+            message='raise 不能抛出常量字面量，请使用异常类或异常实例，例如 ValueError("错误说明")。',
+        )
+    return None
+
+
 def _is_identity_literal(node: ast.AST) -> bool:
     """识别直接字面量或单层带符号数字，不计算表达式的值。"""
     if isinstance(node, ast.Constant):
@@ -209,6 +221,7 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         check_broad_except_pass,
         check_except_boolean_operator,
         check_assert_tuple,
+        check_raise_literal,
         check_literal_identity,
     )
     issues: list[ReviewIssue] = []

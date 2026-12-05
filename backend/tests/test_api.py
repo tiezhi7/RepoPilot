@@ -388,6 +388,7 @@ def test_openapi_review_issue_exposes_new_and_existing_rule_ids(client: TestClie
         "PY_FINALLY_LOOP_CONTROL",
         "PY_EXCEPT_BOOLEAN_OPERATOR",
         "PY_ASSERT_TUPLE",
+        "PY_RAISE_LITERAL",
     }
 
 
@@ -612,6 +613,26 @@ def test_assert_tuple_has_exact_api_response(client: TestClient) -> None:
                 "severity": "warning",
                 "line": 3,
                 "message": "非空元组作为断言条件时总为真。若要附加错误消息，请写成 assert 条件, 消息。",
+            }
+        ],
+    }
+
+
+def test_raise_literal_has_exact_api_response(client: TestClient) -> None:
+    code = 'def fail():\n    raise (\n        "bad input"\n    ) from None\n'
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_RAISE_LITERAL",
+                "severity": "error",
+                "line": 2,
+                "message": 'raise 不能抛出常量字面量，请使用异常类或异常实例，例如 ValueError("错误说明")。',
             }
         ],
     }
