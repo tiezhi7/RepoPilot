@@ -390,6 +390,7 @@ def test_openapi_review_issue_exposes_new_and_existing_rule_ids(client: TestClie
         "PY_ASSERT_TUPLE",
         "PY_RAISE_LITERAL",
         "PY_RAISE_CAUSE_LITERAL",
+        "PY_EXCEPT_LITERAL",
     }
 
 
@@ -654,6 +655,26 @@ def test_raise_cause_literal_has_exact_api_response(client: TestClient) -> None:
                 "severity": "error",
                 "line": 3,
                 "message": "raise from 的异常原因必须是异常类、异常实例或 None，不能使用其他常量字面量。",
+            }
+        ],
+    }
+
+
+def test_except_literal_has_exact_api_response(client: TestClient) -> None:
+    code = "try:\n    work()\nexcept* (\n    None\n):\n    recover()\n"
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_EXCEPT_LITERAL",
+                "severity": "error",
+                "line": 4,
+                "message": "except 或 except* 需要异常类或异常类元组，不能直接使用常量字面量。",
             }
         ],
     }

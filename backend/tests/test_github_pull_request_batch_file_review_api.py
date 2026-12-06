@@ -1168,3 +1168,36 @@ def test_raise_cause_literal_is_reported_per_file_in_batch_review(
     assert review_inputs == sources
     assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
     assert_resources_closed(upstream, clients=1, responses=4)
+
+
+def test_except_literal_is_reported_per_file_in_batch_review(
+    api_client: TestClient,
+    upstream: MockUpstream,
+    review_inputs: list[str],
+) -> None:
+    sources = [
+        "try:\n    work()\nexcept None:\n    recover()\n",
+        'try:\n    work()\nexcept* (\n    "error"\n):\n    recover()\n',
+        "try:\n    work()\nexcept* (ValueError, TypeError):\n    recover()\n",
+    ]
+    upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
+
+    response = api_client.post(API_PATH, json=request_body())
+
+    literal_error = {
+        "rule_id": "PY_EXCEPT_LITERAL",
+        "severity": "error",
+        "message": "except 或 except* 需要异常类或异常类元组，不能直接使用常量字面量。",
+    }
+    expected_issues = [[{**literal_error, "line": 3}], [{**literal_error, "line": 4}], []]
+    assert response.status_code == 200
+    assert response.json()["files"] == [
+        {
+            "file_path": path,
+            "review": {"language": "python", "issue_count": len(issues), "issues": issues},
+        }
+        for path, issues in zip(FILE_PATHS, expected_issues, strict=True)
+    ]
+    assert review_inputs == sources
+    assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
+    assert_resources_closed(upstream, clients=1, responses=4)

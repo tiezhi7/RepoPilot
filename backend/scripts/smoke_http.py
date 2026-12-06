@@ -208,6 +208,14 @@ def run(port: int) -> None:
     )
     review(
         port,
+        "异常类型为常量字面量",
+        "try:\n    work()\nexcept* (\n    None\n):\n    recover()\n",
+        "PY_EXCEPT_LITERAL",
+        "error",
+        expected_line=4,
+    )
+    review(
+        port,
         "断言条件为元组",
         'setup()\nassert (\n    ready,\n    "not ready",\n)\n',
         "PY_ASSERT_TUPLE",
@@ -383,11 +391,11 @@ def run(port: int) -> None:
     print("PASS PR 批量文件路径验证", flush=True)
 
     health(port, "最后健康检查")
-    print("PASS 全部二十三项真实 HTTP 检查", flush=True)
+    print("PASS 全部二十四项真实 HTTP 检查", flush=True)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查本机容器端口的二十三项真实 HTTP 行为")
+    parser = argparse.ArgumentParser(description="检查本机容器端口的二十四项真实 HTTP 行为")
     parser.add_argument("--port", required=True, type=port_number, help="宿主机端口，1–65535")
     args = parser.parse_args()
     try:

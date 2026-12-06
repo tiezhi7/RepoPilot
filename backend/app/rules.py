@@ -72,6 +72,18 @@ def check_except_boolean_operator(node: ast.AST) -> ReviewIssue | None:
     return None
 
 
+def check_except_literal(node: ast.AST) -> ReviewIssue | None:
+    """识别 except 或 except* 类型位置的直接常量。"""
+    if isinstance(node, ast.ExceptHandler) and isinstance(node.type, ast.Constant):
+        return ReviewIssue(
+            rule_id="PY_EXCEPT_LITERAL",
+            severity="error",
+            line=node.type.lineno,
+            message="except 或 except* 需要异常类或异常类元组，不能直接使用常量字面量。",
+        )
+    return None
+
+
 def check_assert_tuple(node: ast.AST) -> ReviewIssue | None:
     """报告条件直接为可确定非空元组的 assert。"""
     if not isinstance(node, ast.Assert) or not isinstance(node.test, ast.Tuple):
@@ -236,6 +248,7 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         check_bare_except,
         check_broad_except_pass,
         check_except_boolean_operator,
+        check_except_literal,
         check_assert_tuple,
         check_raise_literal,
         check_raise_cause_literal,
