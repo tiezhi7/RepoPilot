@@ -678,3 +678,23 @@ def test_except_literal_has_exact_api_response(client: TestClient) -> None:
             }
         ],
     }
+
+
+def test_except_literal_tuple_has_exact_api_response(client: TestClient) -> None:
+    code = (
+        'try:\n    work()\nexcept (\n    ValueError,\n    None,\n    "error",\n):\n    recover()\n'
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    issue = {
+        "rule_id": "PY_EXCEPT_LITERAL",
+        "severity": "error",
+        "message": "except 或 except* 需要异常类或异常类元组，不能直接使用常量字面量。",
+    }
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 2,
+        "issues": [{**issue, "line": 5}, {**issue, "line": 6}],
+    }

@@ -114,7 +114,7 @@ def review(
     rule_id: str | None = None,
     severity: str | None = None,
     *,
-    expected_line: int | None = None,
+    expected_lines: tuple[int | None, ...] = (None,),
 ) -> None:
     print(f"CHECK {name}", flush=True)
     status, body = request(port, "POST", "/api/v1/reviews", {"code": code})
@@ -132,18 +132,20 @@ def review(
     if rule_id is None:
         require(count == 0 and issues == [], f"{name} 应为零问题")
     else:
-        require(count == 1, f"{name} 应恰好包含一个问题")
-        issue = issues[0]
-        if not isinstance(issue, dict):
-            raise SmokeError(f"{name} 问题应为对象")
-        require(issue.get("rule_id") == rule_id, f"{name} rule_id 不正确")
-        require(issue.get("severity") == severity, f"{name} severity 不正确")
-        line = issue.get("line")
-        require(type(line) is int and line >= 1, f"{name} 行号必须是正整数")
-        if rule_id == "PY_PRINT":
-            require(line == 1, f"{name} 行号应为 1")
-        if expected_line is not None:
-            require(line == expected_line, f"{name} 行号应为 {expected_line}")
+        expected_count = len(expected_lines)
+        count_text = "一个问题" if expected_count == 1 else f" {expected_count} 个问题"
+        require(count == expected_count, f"{name} 应恰好包含{count_text}")
+        for issue, expected_line in zip(issues, expected_lines, strict=True):
+            if not isinstance(issue, dict):
+                raise SmokeError(f"{name} 问题应为对象")
+            require(issue.get("rule_id") == rule_id, f"{name} rule_id 不正确")
+            require(issue.get("severity") == severity, f"{name} severity 不正确")
+            line = issue.get("line")
+            require(type(line) is int and line >= 1, f"{name} 行号必须是正整数")
+            if rule_id == "PY_PRINT":
+                require(line == 1, f"{name} 行号应为 1")
+            if expected_line is not None:
+                require(line == expected_line, f"{name} 行号应为 {expected_line}")
     print(f"PASS {name}", flush=True)
 
 
@@ -188,7 +190,7 @@ def run(port: int) -> None:
         "def add_item(\n    item, items=[],\n):\n    items.append(item)\n    return items\n",
         "PY_MUTABLE_DEFAULT",
         "warning",
-        expected_line=2,
+        expected_lines=(2,),
     )
     review(
         port,
@@ -196,7 +198,7 @@ def run(port: int) -> None:
         "try:\n    process_data()\nexcept (\n    Exception\n):\n    pass\n",
         "PY_BROAD_EXCEPT_PASS",
         "warning",
-        expected_line=3,
+        expected_lines=(3,),
     )
     review(
         port,
@@ -204,7 +206,7 @@ def run(port: int) -> None:
         "try:\n    work()\nexcept (\n    ValueError\n    or TypeError\n):\n    recover()\n",
         "PY_EXCEPT_BOOLEAN_OPERATOR",
         "warning",
-        expected_line=3,
+        expected_lines=(3,),
     )
     review(
         port,
@@ -212,7 +214,15 @@ def run(port: int) -> None:
         "try:\n    work()\nexcept* (\n    None\n):\n    recover()\n",
         "PY_EXCEPT_LITERAL",
         "error",
-        expected_line=4,
+        expected_lines=(4,),
+    )
+    review(
+        port,
+        "异常类型元组含常量字面量",
+        'try:\n    work()\nexcept (\n    ValueError,\n    None,\n    "error",\n):\n    recover()\n',
+        "PY_EXCEPT_LITERAL",
+        "error",
+        expected_lines=(5, 6),
     )
     review(
         port,
@@ -220,7 +230,7 @@ def run(port: int) -> None:
         'setup()\nassert (\n    ready,\n    "not ready",\n)\n',
         "PY_ASSERT_TUPLE",
         "warning",
-        expected_line=2,
+        expected_lines=(2,),
     )
     review(
         port,
@@ -228,7 +238,7 @@ def run(port: int) -> None:
         'prepare()\nraise (\n    "bad input"\n) from None\n',
         "PY_RAISE_LITERAL",
         "error",
-        expected_line=2,
+        expected_lines=(2,),
     )
     review(
         port,
@@ -236,7 +246,7 @@ def run(port: int) -> None:
         'prepare()\nraise ValueError() from (\n    "cause"\n)\n',
         "PY_RAISE_CAUSE_LITERAL",
         "error",
-        expected_line=3,
+        expected_lines=(3,),
     )
     review(
         port,
@@ -244,7 +254,7 @@ def run(port: int) -> None:
         'result = (\n    value\n    is "ready"\n)\n',
         "PY_LITERAL_IDENTITY",
         "warning",
-        expected_line=2,
+        expected_lines=(2,),
     )
     review(
         port,
@@ -252,7 +262,7 @@ def run(port: int) -> None:
         'settings = {\n    "timeout": 5,\n    "timeout": 30,\n}',
         "PY_DUPLICATE_DICT_STRING_KEY",
         "warning",
-        expected_line=3,
+        expected_lines=(3,),
     )
     review(
         port,
@@ -260,7 +270,7 @@ def run(port: int) -> None:
         "def get_result():\n    try:\n        return 1\n    finally:\n        return 2\n",
         "PY_FINALLY_RETURN",
         "warning",
-        expected_line=5,
+        expected_lines=(5,),
     )
     review(
         port,
@@ -268,7 +278,7 @@ def run(port: int) -> None:
         "for item in items:\n    try:\n        work(item)\n    finally:\n        continue\n",
         "PY_FINALLY_LOOP_CONTROL",
         "warning",
-        expected_line=5,
+        expected_lines=(5,),
     )
     review(port, "非法语法", "def broken(:\n", "PY_SYNTAX", "error")
 
@@ -391,11 +401,11 @@ def run(port: int) -> None:
     print("PASS PR 批量文件路径验证", flush=True)
 
     health(port, "最后健康检查")
-    print("PASS 全部二十四项真实 HTTP 检查", flush=True)
+    print("PASS 全部二十五项真实 HTTP 检查", flush=True)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查本机容器端口的二十四项真实 HTTP 行为")
+    parser = argparse.ArgumentParser(description="检查本机容器端口的二十五项真实 HTTP 行为")
     parser.add_argument("--port", required=True, type=port_number, help="宿主机端口，1–65535")
     args = parser.parse_args()
     try:
