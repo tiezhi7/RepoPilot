@@ -389,6 +389,7 @@ def test_openapi_review_issue_exposes_new_and_existing_rule_ids(client: TestClie
         "PY_EXCEPT_BOOLEAN_OPERATOR",
         "PY_ASSERT_TUPLE",
         "PY_RAISE_LITERAL",
+        "PY_RAISE_CONTAINER_LITERAL",
         "PY_RAISE_CAUSE_LITERAL",
         "PY_EXCEPT_LITERAL",
         "PY_EXCEPT_CONTAINER_LITERAL",
@@ -636,6 +637,26 @@ def test_raise_literal_has_exact_api_response(client: TestClient) -> None:
                 "severity": "error",
                 "line": 2,
                 "message": 'raise 不能抛出常量字面量，请使用异常类或异常实例，例如 ValueError("错误说明")。',
+            }
+        ],
+    }
+
+
+def test_raise_container_literal_has_exact_api_response(client: TestClient) -> None:
+    code = 'prepare()\nraise (\n    [ValueError("bad input")]\n) from None\n'
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_RAISE_CONTAINER_LITERAL",
+                "severity": "error",
+                "line": 3,
+                "message": "raise 不能直接抛出列表、元组、字典或集合字面量，请使用异常类或异常实例。",
             }
         ],
     }

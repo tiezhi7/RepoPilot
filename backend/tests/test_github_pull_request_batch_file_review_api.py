@@ -1127,6 +1127,39 @@ def test_raise_literal_is_reported_per_file_in_batch_review(
     assert_resources_closed(upstream, clients=1, responses=4)
 
 
+def test_raise_container_literal_is_reported_per_pr_file(
+    api_client: TestClient,
+    upstream: MockUpstream,
+    review_inputs: list[str],
+) -> None:
+    sources = [
+        'prepare()\nraise (\n    [ValueError("bad input")]\n) from None\n',
+        "def fail():\n    raise (ValueError, LookupError)\n",
+        'raise ValueError("bad input") from None\n',
+    ]
+    upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
+
+    response = api_client.post(API_PATH, json=request_body())
+
+    issue = {
+        "rule_id": "PY_RAISE_CONTAINER_LITERAL",
+        "severity": "error",
+        "message": "raise 不能直接抛出列表、元组、字典或集合字面量，请使用异常类或异常实例。",
+    }
+    expected_issues = [[{**issue, "line": 3}], [{**issue, "line": 2}], []]
+    assert response.status_code == 200
+    assert response.json()["files"] == [
+        {
+            "file_path": path,
+            "review": {"language": "python", "issue_count": len(issues), "issues": issues},
+        }
+        for path, issues in zip(FILE_PATHS, expected_issues, strict=True)
+    ]
+    assert review_inputs == sources
+    assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
+    assert_resources_closed(upstream, clients=1, responses=4)
+
+
 def test_raise_cause_literal_is_reported_per_file_in_batch_review(
     api_client: TestClient,
     upstream: MockUpstream,

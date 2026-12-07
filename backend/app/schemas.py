@@ -33,6 +33,7 @@ class ReviewIssue(BaseModel):
         "PY_EXCEPT_BOOLEAN_OPERATOR",
         "PY_ASSERT_TUPLE",
         "PY_RAISE_LITERAL",
+        "PY_RAISE_CONTAINER_LITERAL",
         "PY_RAISE_CAUSE_LITERAL",
         "PY_EXCEPT_LITERAL",
         "PY_EXCEPT_CONTAINER_LITERAL",

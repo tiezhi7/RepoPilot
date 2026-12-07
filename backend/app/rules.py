@@ -130,6 +130,20 @@ def check_raise_literal(node: ast.AST) -> ReviewIssue | None:
     return None
 
 
+def check_raise_container_literal(node: ast.AST) -> ReviewIssue | None:
+    """识别 raise 直接抛出的列表、元组、字典和集合字面量。"""
+    if isinstance(node, ast.Raise) and isinstance(
+        node.exc, (ast.List, ast.Tuple, ast.Dict, ast.Set)
+    ):
+        return ReviewIssue(
+            rule_id="PY_RAISE_CONTAINER_LITERAL",
+            severity="error",
+            line=node.exc.lineno,
+            message="raise 不能直接抛出列表、元组、字典或集合字面量，请使用异常类或异常实例。",
+        )
+    return None
+
+
 def check_raise_cause_literal(node: ast.AST) -> ReviewIssue | None:
     """识别 raise from 后除 None 外的直接常量。"""
     if (
@@ -270,6 +284,7 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         check_except_container_literal,
         check_assert_tuple,
         check_raise_literal,
+        check_raise_container_literal,
         check_raise_cause_literal,
         check_literal_identity,
     )

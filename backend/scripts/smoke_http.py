@@ -250,6 +250,14 @@ def run(port: int) -> None:
     )
     review(
         port,
+        "抛出容器字面量",
+        'prepare()\nraise (\n    [ValueError("bad input")]\n) from None\n',
+        "PY_RAISE_CONTAINER_LITERAL",
+        "error",
+        expected_lines=(3,),
+    )
+    review(
+        port,
         "异常原因为常量字面量",
         'prepare()\nraise ValueError() from (\n    "cause"\n)\n',
         "PY_RAISE_CAUSE_LITERAL",
@@ -409,11 +417,11 @@ def run(port: int) -> None:
     print("PASS PR 批量文件路径验证", flush=True)
 
     health(port, "最后健康检查")
-    print("PASS 全部二十六项真实 HTTP 检查", flush=True)
+    print("PASS 全部二十七项真实 HTTP 检查", flush=True)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查本机容器端口的二十六项真实 HTTP 行为")
+    parser = argparse.ArgumentParser(description="检查本机容器端口的二十七项真实 HTTP 行为")
     parser.add_argument("--port", required=True, type=port_number, help="宿主机端口，1–65535")
     args = parser.parse_args()
     try:
