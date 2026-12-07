@@ -391,6 +391,7 @@ def test_openapi_review_issue_exposes_new_and_existing_rule_ids(client: TestClie
         "PY_RAISE_LITERAL",
         "PY_RAISE_CAUSE_LITERAL",
         "PY_EXCEPT_LITERAL",
+        "PY_EXCEPT_CONTAINER_LITERAL",
     }
 
 
@@ -697,4 +698,24 @@ def test_except_literal_tuple_has_exact_api_response(client: TestClient) -> None
         "language": "python",
         "issue_count": 2,
         "issues": [{**issue, "line": 5}, {**issue, "line": 6}],
+    }
+
+
+def test_except_container_literal_has_exact_api_response(client: TestClient) -> None:
+    code = "try:\n    work()\nexcept (\n    [ValueError, TypeError]\n):\n    recover()\n"
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_EXCEPT_CONTAINER_LITERAL",
+                "severity": "error",
+                "line": 4,
+                "message": "except 或 except* 不能使用列表、字典或集合字面量作为异常类型。捕获多个异常类时请使用元组。",
+            }
+        ],
     }

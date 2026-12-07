@@ -35,6 +35,7 @@ class ReviewIssue(BaseModel):
         "PY_RAISE_LITERAL",
         "PY_RAISE_CAUSE_LITERAL",
         "PY_EXCEPT_LITERAL",
+        "PY_EXCEPT_CONTAINER_LITERAL",
     ]
     severity: Literal["error", "warning", "info"]
     line: int = Field(ge=1)
