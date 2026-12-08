@@ -37,7 +37,7 @@ def test_reports_container_at_its_opening_line(literal: str) -> None:
         "raise captured_error\n",
         "try:\n    work()\nexcept ValueError:\n    raise\n",
         "raise ValueError([LookupError()]) from None\n",
-        "raise ValueError() from [LookupError]\n",
+        "raise ValueError() from LookupError([TypeError()])\n",
         "raise [error for error in errors]\n",
         "errors = [ValueError]\n",
     ],

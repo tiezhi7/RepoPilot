@@ -160,6 +160,20 @@ def check_raise_cause_literal(node: ast.AST) -> ReviewIssue | None:
     return None
 
 
+def check_raise_cause_container_literal(node: ast.AST) -> ReviewIssue | None:
+    """识别 raise from 后的列表、元组、字典和集合字面量。"""
+    if isinstance(node, ast.Raise) and isinstance(
+        node.cause, (ast.List, ast.Tuple, ast.Dict, ast.Set)
+    ):
+        return ReviewIssue(
+            rule_id="PY_RAISE_CAUSE_CONTAINER_LITERAL",
+            severity="error",
+            line=node.cause.lineno,
+            message="raise from 的异常原因不能使用列表、元组、字典或集合字面量，请使用异常类、异常实例或 None。",
+        )
+    return None
+
+
 def _is_identity_literal(node: ast.AST) -> bool:
     """识别直接字面量或单层带符号数字，不计算表达式的值。"""
     if isinstance(node, ast.Constant):
@@ -286,6 +300,7 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         check_raise_literal,
         check_raise_container_literal,
         check_raise_cause_literal,
+        check_raise_cause_container_literal,
         check_literal_identity,
     )
     issues: list[ReviewIssue] = []
