@@ -92,15 +92,24 @@ def check_except_literal(node: ast.AST) -> list[ReviewIssue]:
 
 
 def check_except_container_literal(node: ast.AST) -> ReviewIssue | None:
-    """识别异常类型位置上的列表、字典和集合字面量。"""
-    if isinstance(node, ast.ExceptHandler) and isinstance(node.type, (ast.List, ast.Dict, ast.Set)):
-        return ReviewIssue(
-            rule_id="PY_EXCEPT_CONTAINER_LITERAL",
-            severity="error",
-            line=node.type.lineno,
-            message="except 或 except* 不能使用列表、字典或集合字面量作为异常类型。捕获多个异常类时请使用元组。",
-        )
-    return None
+    """识别异常类型位置上的列表、字典和集合字面量及推导式。"""
+    if not isinstance(node, ast.ExceptHandler):
+        return None
+
+    exception_type = node.type
+    if isinstance(exception_type, (ast.List, ast.Dict, ast.Set)):
+        expression_kind = "字面量"
+    elif isinstance(exception_type, (ast.ListComp, ast.DictComp, ast.SetComp)):
+        expression_kind = "推导式"
+    else:
+        return None
+
+    return ReviewIssue(
+        rule_id="PY_EXCEPT_CONTAINER_LITERAL",
+        severity="error",
+        line=exception_type.lineno,
+        message=f"except 或 except* 不能使用列表、字典或集合{expression_kind}作为异常类型。捕获多个异常类时请使用元组。",
+    )
 
 
 def check_assert_tuple(node: ast.AST) -> ReviewIssue | None:

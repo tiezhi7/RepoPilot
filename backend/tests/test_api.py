@@ -773,3 +773,36 @@ def test_except_container_literal_has_exact_api_response(client: TestClient) -> 
             }
         ],
     }
+
+
+def test_except_comprehensions_have_exact_api_response(client: TestClient) -> None:
+    code = (
+        "try:\n"
+        "    work()\n"
+        "except [kind for kind in kinds]:\n"
+        "    recover()\n"
+        "except {kind: kind for kind in kinds}:\n"
+        "    recover()\n"
+        "except (\n"
+        "    {\n"
+        "        kind for kind in kinds\n"
+        "    }\n"
+        "):\n"
+        "    recover()\n"
+        "except (ValueError, TypeError):\n"
+        "    recover()\n"
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    issue = {
+        "rule_id": "PY_EXCEPT_CONTAINER_LITERAL",
+        "severity": "error",
+        "message": "except 或 except* 不能使用列表、字典或集合推导式作为异常类型。捕获多个异常类时请使用元组。",
+    }
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 3,
+        "issues": [{**issue, "line": line} for line in (3, 5, 8)],
+    }

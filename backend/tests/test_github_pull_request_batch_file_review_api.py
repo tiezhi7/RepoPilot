@@ -1318,16 +1318,36 @@ def test_except_tuple_literal_reports_each_issue_in_its_pr_file(
     assert_resources_closed(upstream, clients=1, responses=4)
 
 
-def test_except_container_literal_is_reported_per_pr_file(
+@pytest.mark.parametrize(
+    ("sources", "expression_kind"),
+    [
+        pytest.param(
+            [
+                "try:\n    work()\nexcept (\n    [ValueError, TypeError]\n):\n    recover()\n",
+                'try:\n    work()\nexcept* {"error": LookupError}:\n    recover()\n',
+                "try:\n    work()\nexcept (ValueError, TypeError):\n    recover()\n",
+            ],
+            "字面量",
+            id="literals",
+        ),
+        pytest.param(
+            [
+                "try:\n    work()\nexcept (\n    [kind for kind in kinds]\n):\n    recover()\n",
+                "try:\n    work()\nexcept* {kind: kind for kind in kinds}:\n    recover()\n",
+                "try:\n    work()\nexcept (ValueError, TypeError):\n    recover()\n",
+            ],
+            "推导式",
+            id="comprehensions",
+        ),
+    ],
+)
+def test_except_container_is_reported_per_pr_file(
     api_client: TestClient,
     upstream: MockUpstream,
     review_inputs: list[str],
+    sources: list[str],
+    expression_kind: str,
 ) -> None:
-    sources = [
-        "try:\n    work()\nexcept (\n    [ValueError, TypeError]\n):\n    recover()\n",
-        'try:\n    work()\nexcept* {"error": LookupError}:\n    recover()\n',
-        "try:\n    work()\nexcept (ValueError, TypeError):\n    recover()\n",
-    ]
     upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
 
     response = api_client.post(API_PATH, json=request_body())
@@ -1335,7 +1355,7 @@ def test_except_container_literal_is_reported_per_pr_file(
     issue = {
         "rule_id": "PY_EXCEPT_CONTAINER_LITERAL",
         "severity": "error",
-        "message": "except 或 except* 不能使用列表、字典或集合字面量作为异常类型。捕获多个异常类时请使用元组。",
+        "message": f"except 或 except* 不能使用列表、字典或集合{expression_kind}作为异常类型。捕获多个异常类时请使用元组。",
     }
     expected_issues = [[{**issue, "line": 4}], [{**issue, "line": 3}], []]
     assert response.status_code == 200
