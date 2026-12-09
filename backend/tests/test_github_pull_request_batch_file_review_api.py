@@ -618,14 +618,30 @@ def test_openapi_exposes_eight_routes_and_exact_batch_contract(api_client: TestC
     assert app.dependency_overrides == {}
 
 
+@pytest.mark.parametrize(
+    "sources",
+    [
+        pytest.param(
+            [
+                "def f(\n    items=[],\n):\n    pass\n",
+                "print('before')\ndef f(options={}):\n    return options\n",
+                "def f(items=None):\n    return []\n",
+            ],
+            id="literals",
+        ),
+        pytest.param(
+            [
+                "def f(\n    items=[item for item in ()],\n):\n    pass\n",
+                "print('before')\ndef f(options={key: key for key in ()}):\n    return options\n",
+                "def f(items=(item for item in ())):\n    return items\n",
+            ],
+            id="comprehensions",
+        ),
+    ],
+)
 def test_mutable_defaults_are_reviewed_per_file_after_all_downloads(
-    api_client: TestClient, upstream: MockUpstream, review_inputs: list[str]
+    api_client: TestClient, upstream: MockUpstream, review_inputs: list[str], sources: list[str]
 ) -> None:
-    sources = [
-        "def f(\n    items=[],\n):\n    pass\n",
-        "print('before')\ndef f(options={}):\n    return options\n",
-        "def f(items=None):\n    return []\n",
-    ]
     upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
 
     response = api_client.post(API_PATH, json=request_body())

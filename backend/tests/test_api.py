@@ -309,6 +309,18 @@ def test_invalid_code_is_rejected_before_review(
         ("async def f(options={}):\n    pass\n", [1]),
         ("f = lambda unique={1}: None\n", [1]),
         ("def f(\n    items=[],\n    *,\n    options={},\n):\n    pass\n", [2, 4]),
+        (
+            "def f(\n"
+            "    items=[item for item in ()],\n"
+            "    pairs={key: key for key in ()},\n"
+            "    unique={\n"
+            "        item for item in ()\n"
+            "    },\n"
+            "    stream=(item for item in ()),\n"
+            "):\n"
+            "    pass\n",
+            [2, 3, 4],
+        ),
     ],
 )
 def test_mutable_defaults_have_exact_api_response(

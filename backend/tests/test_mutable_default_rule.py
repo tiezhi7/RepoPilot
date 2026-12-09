@@ -24,9 +24,16 @@ MESSAGE = "可变默认参数可能在多次调用间共享状态；建议使用
 )
 @pytest.mark.parametrize(
     "default",
-    [pytest.param("[]", id="list"), pytest.param("{}", id="dict"), pytest.param("{1}", id="set")],
+    [
+        pytest.param("[]", id="list"),
+        pytest.param("{}", id="dict"),
+        pytest.param("{1}", id="set"),
+        pytest.param("[item for item in ()]", id="list-comprehension"),
+        pytest.param("{item: item for item in ()}", id="dict-comprehension"),
+        pytest.param("{item for item in ()}", id="set-comprehension"),
+    ],
 )
-def test_supported_function_kinds_and_literals(template: str, default: str) -> None:
+def test_supported_function_kinds_and_defaults(template: str, default: str) -> None:
     issues = review_python(template.format(default=default))
 
     assert [issue.model_dump() for issue in issues] == [
@@ -41,7 +48,14 @@ def test_supported_function_kinds_and_literals(template: str, default: str) -> N
 
 @pytest.mark.parametrize(
     "parameters",
-    ["items=[], /", "first, items=[]", "*, items=[]", "*args, items=[]"],
+    [
+        "items=[], /",
+        "first, items=[]",
+        "*, items=[]",
+        "*args, items=[]",
+        "items=[item for item in ()], /",
+        "*, items={item: item for item in ()}",
+    ],
 )
 def test_parameter_positions(parameters: str) -> None:
     issues = review_python(f"def f({parameters}):\n    pass\n")
@@ -85,6 +99,16 @@ def test_multiline_default_uses_literal_line_instead_of_function_line() -> None:
     assert [(issue.rule_id, issue.line) for issue in issues] == [("PY_MUTABLE_DEFAULT", 3)]
 
 
+def test_multiline_keyword_only_comprehension_uses_opening_line() -> None:
+    code = (
+        "async def f(*,\n    lookup=(\n        {item: item for item in ()}\n    ),\n):\n    pass\n"
+    )
+
+    assert [issue.model_dump() for issue in review_python(code)] == [
+        {"rule_id": "PY_MUTABLE_DEFAULT", "severity": "warning", "line": 3, "message": MESSAGE}
+    ]
+
+
 @pytest.mark.parametrize(
     "default",
     [
@@ -100,14 +124,14 @@ def test_multiline_default_uses_literal_line_instead_of_function_line() -> None:
         "dict()",
         "set()",
         "factory()",
-        "[item for item in ()]",
-        "{item: item for item in ()}",
-        "{item for item in ()}",
+        "([item for item in ()],)",
+        "({item: item for item in ()},)",
+        "({item for item in ()},)",
         "(item for item in ())",
     ],
 )
 def test_excluded_defaults_are_not_inferred_or_searched_recursively(default: str) -> None:
-    """调用、推导式及元组内部对象均不属于第一批的直接字面量匹配。"""
+    """调用、生成器表达式和元组内对象均超出直接匹配范围。"""
     assert review_python(f"def f(items={default}):\n    pass\n") == []
 
 
@@ -172,11 +196,20 @@ def test_syntax_error_still_suppresses_partial_rule_results() -> None:
     ]
 
 
-def test_default_expression_is_not_executed(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "template",
+    [
+        pytest.param("[{write}]", id="literal"),
+        pytest.param("[{write} for _ in (1,)]", id="comprehension"),
+    ],
+)
+def test_default_expression_is_not_executed(tmp_path: Path, template: str) -> None:
     target = tmp_path / "default-must-not-run.txt"
+    write = f"Path({str(target)!r}).write_text('unexpected', encoding='utf-8')"
+    default = template.format(write=write)
     code = (
         "from pathlib import Path\n"
-        f"def f(items=[Path({str(target)!r}).write_text('unexpected', encoding='utf-8')]):\n"
+        f"def f(items={default}):\n"
         "    raise RuntimeError('function body must not run')\n"
         "raise RuntimeError('module must not run')\n"
     )

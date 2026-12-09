@@ -209,14 +209,16 @@ def check_literal_identity(node: ast.AST) -> ReviewIssue | None:
 
 
 def check_mutable_defaults(node: ast.AST) -> list[ReviewIssue]:
-    """检查当前函数的直接可变默认字面量，每个匹配项各返回一条问题。"""
+    """检查直接作为默认值的可变容器字面量和推导式。"""
     issues: list[ReviewIssue] = []
     if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
         return issues
 
     # 只检查默认表达式本身；必填关键字参数对应 None，不递归推断变量或调用。
     for default in (*node.args.defaults, *node.args.kw_defaults):
-        if isinstance(default, (ast.List, ast.Dict, ast.Set)):
+        if isinstance(
+            default, (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)
+        ):
             issues.append(
                 ReviewIssue(
                     rule_id="PY_MUTABLE_DEFAULT",
