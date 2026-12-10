@@ -59,7 +59,6 @@ def test_reports_raised_comprehension_at_its_opening_line(expression: str) -> No
         "raise ValueError() from LookupError([TypeError()])\n",
         "raise ValueError([error for error in errors])\n",
         "raise (error for error in errors)\n",
-        "raise ValueError() from [error for error in errors]\n",
         "errors = [ValueError]\n",
     ],
 )

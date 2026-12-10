@@ -1239,16 +1239,36 @@ def test_raise_cause_literal_is_reported_per_file_in_batch_review(
     assert_resources_closed(upstream, clients=1, responses=4)
 
 
+@pytest.mark.parametrize(
+    ("sources", "message"),
+    [
+        pytest.param(
+            [
+                'prepare()\nraise ValueError() from (\n    {"cause": LookupError()}\n)\n',
+                "def fail():\n    raise ValueError() from (LookupError, TypeError)\n",
+                'raise ValueError() from LookupError("cause")\n',
+            ],
+            "raise from 的异常原因不能使用列表、元组、字典或集合字面量，请使用异常类、异常实例或 None。",
+            id="literals",
+        ),
+        pytest.param(
+            [
+                "prepare()\nraise ValueError() from (\n    [cause for cause in causes]\n)\n",
+                "def fail():\n    raise ValueError() from {cause for cause in causes}\n",
+                "raise ValueError() from LookupError([cause for cause in causes])\n",
+            ],
+            "raise from 的异常原因不能使用列表、字典或集合推导式，请使用异常类、异常实例或 None。",
+            id="comprehensions",
+        ),
+    ],
+)
 def test_raise_cause_container_literal_is_reported_per_pr_file(
     api_client: TestClient,
     upstream: MockUpstream,
     review_inputs: list[str],
+    sources: list[str],
+    message: str,
 ) -> None:
-    sources = [
-        'prepare()\nraise ValueError() from (\n    {"cause": LookupError()}\n)\n',
-        "def fail():\n    raise ValueError() from (LookupError, TypeError)\n",
-        'raise ValueError() from LookupError("cause")\n',
-    ]
     upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
 
     response = api_client.post(API_PATH, json=request_body())
@@ -1256,7 +1276,7 @@ def test_raise_cause_container_literal_is_reported_per_pr_file(
     issue = {
         "rule_id": "PY_RAISE_CAUSE_CONTAINER_LITERAL",
         "severity": "error",
-        "message": "raise from 的异常原因不能使用列表、元组、字典或集合字面量，请使用异常类、异常实例或 None。",
+        "message": message,
     }
     expected_issues = [[{**issue, "line": 3}], [{**issue, "line": 2}], []]
     assert response.status_code == 200

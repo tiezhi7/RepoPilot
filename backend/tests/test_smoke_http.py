@@ -75,6 +75,12 @@ RAISE_CAUSE_LITERAL_REQUEST = {"code": 'prepare()\nraise ValueError() from (\n  
 RAISE_CAUSE_CONTAINER_LITERAL_REQUEST = {
     "code": 'prepare()\nraise ValueError() from (\n    {"cause": LookupError()}\n)\n'
 }
+RAISE_CAUSE_CONTAINER_COMPREHENSION_REQUEST = {
+    "code": (
+        "prepare()\nraise ValueError() from (\n    {\n"
+        "        name: cause for name, cause in causes\n    }\n)\n"
+    )
+}
 LITERAL_IDENTITY_CODE = 'result = (\n    value\n    is "ready"\n)\n'
 LITERAL_IDENTITY_REQUEST = {"code": LITERAL_IDENTITY_CODE}
 DUPLICATE_DICT_STRING_KEY_REQUEST = {
@@ -86,7 +92,7 @@ FINALLY_RETURN_REQUEST = {
 FINALLY_LOOP_CONTROL_REQUEST = {
     "code": "for item in items:\n    try:\n        work(item)\n    finally:\n        continue\n"
 }
-SUCCESS_MESSAGE = "PASS 全部三十一项真实 HTTP 检查"
+SUCCESS_MESSAGE = "PASS 全部三十二项真实 HTTP 检查"
 
 
 def mutable_default_response(line: int = 2) -> dict[str, object]:
@@ -239,7 +245,9 @@ def raise_cause_literal_response() -> dict[str, object]:
     }
 
 
-def raise_cause_container_literal_response() -> dict[str, object]:
+def raise_cause_container_response(
+    message: str = "raise from 的异常原因不能使用列表、元组、字典或集合字面量，请使用异常类、异常实例或 None。",
+) -> dict[str, object]:
     return {
         "language": "python",
         "issue_count": 1,
@@ -248,7 +256,7 @@ def raise_cause_container_literal_response() -> dict[str, object]:
                 "rule_id": "PY_RAISE_CAUSE_CONTAINER_LITERAL",
                 "severity": "error",
                 "line": 3,
-                "message": "raise from 的异常原因不能使用列表、元组、字典或集合字面量，请使用异常类、异常实例或 None。",
+                "message": message,
             }
         ],
     }
@@ -352,7 +360,12 @@ class Scenario:
     )
     raise_cause_literal_body: object = field(default_factory=raise_cause_literal_response)
     raise_cause_container_literal_body: object = field(
-        default_factory=raise_cause_container_literal_response
+        default_factory=raise_cause_container_response
+    )
+    raise_cause_container_comprehension_body: object = field(
+        default_factory=lambda: raise_cause_container_response(
+            "raise from 的异常原因不能使用列表、字典或集合推导式，请使用异常类、异常实例或 None。"
+        )
     )
     literal_identity_status: int = 200
     literal_identity_body: object = field(default_factory=literal_identity_response)
@@ -428,6 +441,8 @@ def response_for(scenario: Scenario, method: str, path: str, payload: object) ->
             return 200, scenario.raise_cause_literal_body
         if payload == RAISE_CAUSE_CONTAINER_LITERAL_REQUEST:
             return 200, scenario.raise_cause_container_literal_body
+        if payload == RAISE_CAUSE_CONTAINER_COMPREHENSION_REQUEST:
+            return 200, scenario.raise_cause_container_comprehension_body
         if payload == LITERAL_IDENTITY_REQUEST:
             return scenario.literal_identity_status, scenario.literal_identity_body
         if payload == DUPLICATE_DICT_STRING_KEY_REQUEST:
@@ -555,7 +570,7 @@ def run_smoke(
 
 
 @pytest.mark.parametrize("extra_route", [False, True], ids=["eight-routes", "allows-future-route"])
-def test_thirty_one_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
+def test_thirty_two_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
     scenario = Scenario(extra_route=extra_route)
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path)
@@ -584,6 +599,7 @@ def test_thirty_one_checks_send_expected_requests(tmp_path: Path, extra_route: b
         "抛出容器推导式",
         "异常原因为常量字面量",
         "异常原因为容器字面量",
+        "异常原因为容器推导式",
         "字面量身份比较",
         "重复字典字符串键",
         "finally 中直接 return",
@@ -618,6 +634,7 @@ def test_thirty_one_checks_send_expected_requests(tmp_path: Path, extra_route: b
         ("POST", "/api/v1/reviews", RAISE_CONTAINER_COMPREHENSION_REQUEST),
         ("POST", "/api/v1/reviews", RAISE_CAUSE_LITERAL_REQUEST),
         ("POST", "/api/v1/reviews", RAISE_CAUSE_CONTAINER_LITERAL_REQUEST),
+        ("POST", "/api/v1/reviews", RAISE_CAUSE_CONTAINER_COMPREHENSION_REQUEST),
         ("POST", "/api/v1/reviews", LITERAL_IDENTITY_REQUEST),
         ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST),
         ("POST", "/api/v1/reviews", FINALLY_RETURN_REQUEST),
@@ -903,7 +920,7 @@ def test_optimized_python_still_checks_batch_path_list(
     assert scenario.requests.count(("GET", "/health", None)) == 1
 
 
-def test_optimized_python_completes_all_thirty_one_checks(tmp_path: Path) -> None:
+def test_optimized_python_completes_all_thirty_two_checks(tmp_path: Path) -> None:
     scenario = Scenario()
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path, optimized=True)
@@ -912,7 +929,7 @@ def test_optimized_python_completes_all_thirty_one_checks(tmp_path: Path) -> Non
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stderr == ""
     assert SUCCESS_MESSAGE in result.stdout
-    assert len(scenario.requests) == 31
+    assert len(scenario.requests) == 32
     assert scenario.requests[-2:] == [
         ("POST", BATCH_REVIEW_PATH, BATCH_REVIEW_REQUEST),
         ("GET", "/health", None),
@@ -931,6 +948,11 @@ def test_optimized_python_completes_all_thirty_one_checks(tmp_path: Path) -> Non
     assert ("POST", "/api/v1/reviews", RAISE_CONTAINER_COMPREHENSION_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", RAISE_CAUSE_LITERAL_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", RAISE_CAUSE_CONTAINER_LITERAL_REQUEST) in scenario.requests
+    assert (
+        "POST",
+        "/api/v1/reviews",
+        RAISE_CAUSE_CONTAINER_COMPREHENSION_REQUEST,
+    ) in scenario.requests
     assert ("POST", "/api/v1/reviews", LITERAL_IDENTITY_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", FINALLY_RETURN_REQUEST) in scenario.requests
@@ -1483,31 +1505,38 @@ def test_optimized_smoke_rejects_wrong_raise_cause_literal_result(
         ({}, {"line": 2}, "行号应为 3"),
     ],
 )
-def test_optimized_smoke_rejects_wrong_raise_cause_container_literal_result(
+@pytest.mark.parametrize("comprehension", [False, True], ids=["literal", "comprehension"])
+def test_optimized_smoke_rejects_wrong_raise_cause_container_result(
     tmp_path: Path,
     response_changes: dict[str, object],
     issue_changes: dict[str, object],
     message: str,
+    comprehension: bool,
 ) -> None:
-    body = raise_cause_container_literal_response()
+    scenario = Scenario()
+    if comprehension:
+        body = scenario.raise_cause_container_comprehension_body
+        label = "异常原因为容器推导式"
+        request = RAISE_CAUSE_CONTAINER_COMPREHENSION_REQUEST
+    else:
+        body = scenario.raise_cause_container_literal_body
+        label = "异常原因为容器字面量"
+        request = RAISE_CAUSE_CONTAINER_LITERAL_REQUEST
+
+    assert isinstance(body, dict)
     issues = body["issues"]
     assert isinstance(issues, list) and isinstance(issues[0], dict)
     issues[0].update(issue_changes)
     body.update(response_changes)
-    scenario = Scenario(raise_cause_container_literal_body=body)
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path, optimized=True)
 
     assert "-O" in result.args
     assert result.returncode == 1
-    assert f"异常原因为容器字面量 {message}" in result.stderr
-    assert "PASS 异常原因为容器字面量" not in result.stdout
+    assert f"{label} {message}" in result.stderr
+    assert f"PASS {label}" not in result.stdout
     assert SUCCESS_MESSAGE not in result.stdout
-    assert scenario.requests[-1] == (
-        "POST",
-        "/api/v1/reviews",
-        RAISE_CAUSE_CONTAINER_LITERAL_REQUEST,
-    )
+    assert scenario.requests[-1] == ("POST", "/api/v1/reviews", request)
     assert scenario.requests.count(("GET", "/health", None)) == 1
 
 

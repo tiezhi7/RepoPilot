@@ -177,17 +177,26 @@ def check_raise_cause_literal(node: ast.AST) -> ReviewIssue | None:
 
 
 def check_raise_cause_container_literal(node: ast.AST) -> ReviewIssue | None:
-    """识别 raise from 后的列表、元组、字典和集合字面量。"""
-    if isinstance(node, ast.Raise) and isinstance(
-        node.cause, (ast.List, ast.Tuple, ast.Dict, ast.Set)
-    ):
-        return ReviewIssue(
-            rule_id="PY_RAISE_CAUSE_CONTAINER_LITERAL",
-            severity="error",
-            line=node.cause.lineno,
-            message="raise from 的异常原因不能使用列表、元组、字典或集合字面量，请使用异常类、异常实例或 None。",
+    """识别 raise from 后直接使用的容器字面量或推导式。"""
+    if not isinstance(node, ast.Raise):
+        return None
+
+    cause = node.cause
+    if isinstance(cause, (ast.List, ast.Tuple, ast.Dict, ast.Set)):
+        message = "raise from 的异常原因不能使用列表、元组、字典或集合字面量，请使用异常类、异常实例或 None。"
+    elif isinstance(cause, (ast.ListComp, ast.DictComp, ast.SetComp)):
+        message = (
+            "raise from 的异常原因不能使用列表、字典或集合推导式，请使用异常类、异常实例或 None。"
         )
-    return None
+    else:
+        return None
+
+    return ReviewIssue(
+        rule_id="PY_RAISE_CAUSE_CONTAINER_LITERAL",
+        severity="error",
+        line=cause.lineno,
+        message=message,
+    )
 
 
 def _is_identity_literal(node: ast.AST) -> bool:

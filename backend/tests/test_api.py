@@ -752,6 +752,43 @@ def test_raise_cause_container_literal_has_exact_api_response(client: TestClient
     }
 
 
+def test_raise_cause_comprehensions_have_exact_api_response(client: TestClient) -> None:
+    code = (
+        "raise ValueError() from [cause for cause in causes]\n"
+        "raise ValueError() from {name: cause for name, cause in causes}\n"
+        "raise [error for error in errors] from (\n"
+        "    {\n"
+        "        cause for cause in causes\n"
+        "    }\n"
+        ")\n"
+        "raise ValueError() from LookupError([cause for cause in causes])\n"
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    cause_issue = {
+        "rule_id": "PY_RAISE_CAUSE_CONTAINER_LITERAL",
+        "severity": "error",
+        "message": "raise from 的异常原因不能使用列表、字典或集合推导式，请使用异常类、异常实例或 None。",
+    }
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 4,
+        "issues": [
+            {**cause_issue, "line": 1},
+            {**cause_issue, "line": 2},
+            {
+                "rule_id": "PY_RAISE_CONTAINER_LITERAL",
+                "severity": "error",
+                "line": 3,
+                "message": "raise 不能直接抛出列表、字典或集合推导式，请使用异常类或异常实例。",
+            },
+            {**cause_issue, "line": 4},
+        ],
+    }
+
+
 def test_except_literal_has_exact_api_response(client: TestClient) -> None:
     code = "try:\n    work()\nexcept* (\n    None\n):\n    recover()\n"
 
