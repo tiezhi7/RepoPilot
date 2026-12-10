@@ -1409,3 +1409,39 @@ def test_except_container_is_reported_per_pr_file(
     assert review_inputs == sources
     assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
     assert_resources_closed(upstream, clients=1, responses=4)
+
+
+def test_except_generator_expression_is_reported_per_pr_file(
+    api_client: TestClient,
+    upstream: MockUpstream,
+    review_inputs: list[str],
+) -> None:
+    sources = [
+        "try:\n    work()\nexcept (kind for kind in kinds):\n    recover()\n",
+        "try:\n    work()\nexcept* (\n    (kind for kind in kinds)\n):\n    recover()\n",
+        "try:\n    work()\nexcept tuple(kind for kind in kinds):\n    recover()\n",
+    ]
+    upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
+
+    response = api_client.post(API_PATH, json=request_body())
+
+    issue = {
+        "rule_id": "PY_EXCEPT_GENERATOR_EXPRESSION",
+        "severity": "error",
+        "message": "except 或 except* 不能使用生成器表达式作为异常类型。捕获多个异常类时请使用元组。",
+    }
+    expected_issues = [[{**issue, "line": 3}], [{**issue, "line": 4}], []]
+    assert response.status_code == 200
+    assert response.json()["files"] == [
+        {
+            "file_path": path,
+            "review": {"language": "python", "issue_count": len(issues), "issues": issues},
+        }
+        for path, issues in zip(FILE_PATHS, expected_issues, strict=True)
+    ]
+    assert review_inputs == sources
+    assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
+    assert [request.url.path for request in upstream.requests[1:]] == [
+        f"/repos/{upstream.source_name}/contents/{path}" for path in FILE_PATHS
+    ]
+    assert_resources_closed(upstream, clients=1, responses=4)

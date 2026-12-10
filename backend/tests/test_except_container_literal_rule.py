@@ -53,7 +53,6 @@ def test_reports_comprehension_at_its_opening_line(handler: str, expression: str
         "try:\n    work()\nexcept* (ValueError, TypeError):\n    recover()\n",
         "try:\n    work()\nexcept configured_error():\n    recover()\n",
         "try:\n    work()\nexcept (ValueError, [item for item in groups]):\n    recover()\n",
-        "try:\n    work()\nexcept* (item for item in groups):\n    recover()\n",
         "try:\n    work()\nexcept (ValueError, [TypeError]):\n    recover()\n",
         "try:\n    work()\nexcept ValueError:\n    recover([TypeError])\n",
         'errors = {"value": ValueError}\n',

@@ -406,6 +406,7 @@ def test_openapi_review_issue_exposes_new_and_existing_rule_ids(client: TestClie
         "PY_RAISE_CAUSE_CONTAINER_LITERAL",
         "PY_EXCEPT_LITERAL",
         "PY_EXCEPT_CONTAINER_LITERAL",
+        "PY_EXCEPT_GENERATOR_EXPRESSION",
     }
 
 
@@ -879,4 +880,36 @@ def test_except_comprehensions_have_exact_api_response(client: TestClient) -> No
         "language": "python",
         "issue_count": 3,
         "issues": [{**issue, "line": line} for line in (3, 5, 8)],
+    }
+
+
+@pytest.mark.parametrize("handler", ["except", "except*"])
+def test_except_generator_expression_has_exact_api_response(
+    client: TestClient, handler: str
+) -> None:
+    code = (
+        "try:\n"
+        "    work()\n"
+        f"{handler} (\n"
+        "    (kind for kind in kinds)\n"
+        ") as caught:\n"
+        "    recover(caught)\n"
+        f"{handler} (ValueError, TypeError):\n"
+        "    recover()\n"
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_EXCEPT_GENERATOR_EXPRESSION",
+                "severity": "error",
+                "line": 4,
+                "message": "except 或 except* 不能使用生成器表达式作为异常类型。捕获多个异常类时请使用元组。",
+            }
+        ],
     }

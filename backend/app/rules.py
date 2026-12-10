@@ -112,6 +112,18 @@ def check_except_container_literal(node: ast.AST) -> ReviewIssue | None:
     )
 
 
+def check_except_generator_expression(node: ast.AST) -> ReviewIssue | None:
+    """识别直接作为异常类型的生成器表达式。"""
+    if isinstance(node, ast.ExceptHandler) and isinstance(node.type, ast.GeneratorExp):
+        return ReviewIssue(
+            rule_id="PY_EXCEPT_GENERATOR_EXPRESSION",
+            severity="error",
+            line=node.type.lineno,
+            message="except 或 except* 不能使用生成器表达式作为异常类型。捕获多个异常类时请使用元组。",
+        )
+    return None
+
+
 def check_assert_tuple(node: ast.AST) -> ReviewIssue | None:
     """报告条件直接为可确定非空元组的 assert。"""
     if not isinstance(node, ast.Assert) or not isinstance(node.test, ast.Tuple):
@@ -323,6 +335,7 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         check_broad_except_pass,
         check_except_boolean_operator,
         check_except_container_literal,
+        check_except_generator_expression,
         check_assert_tuple,
         check_raise_literal,
         check_raise_container_literal,
