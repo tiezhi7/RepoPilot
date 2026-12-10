@@ -140,17 +140,24 @@ def check_raise_literal(node: ast.AST) -> ReviewIssue | None:
 
 
 def check_raise_container_literal(node: ast.AST) -> ReviewIssue | None:
-    """识别 raise 直接抛出的列表、元组、字典和集合字面量。"""
-    if isinstance(node, ast.Raise) and isinstance(
-        node.exc, (ast.List, ast.Tuple, ast.Dict, ast.Set)
-    ):
-        return ReviewIssue(
-            rule_id="PY_RAISE_CONTAINER_LITERAL",
-            severity="error",
-            line=node.exc.lineno,
-            message="raise 不能直接抛出列表、元组、字典或集合字面量，请使用异常类或异常实例。",
-        )
-    return None
+    """识别 raise 直接抛出的容器字面量或推导式。"""
+    if not isinstance(node, ast.Raise):
+        return None
+
+    raised = node.exc
+    if isinstance(raised, (ast.List, ast.Tuple, ast.Dict, ast.Set)):
+        message = "raise 不能直接抛出列表、元组、字典或集合字面量，请使用异常类或异常实例。"
+    elif isinstance(raised, (ast.ListComp, ast.DictComp, ast.SetComp)):
+        message = "raise 不能直接抛出列表、字典或集合推导式，请使用异常类或异常实例。"
+    else:
+        return None
+
+    return ReviewIssue(
+        rule_id="PY_RAISE_CONTAINER_LITERAL",
+        severity="error",
+        line=raised.lineno,
+        message=message,
+    )
 
 
 def check_raise_cause_literal(node: ast.AST) -> ReviewIssue | None:
