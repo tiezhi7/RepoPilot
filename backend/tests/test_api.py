@@ -402,6 +402,7 @@ def test_openapi_review_issue_exposes_new_and_existing_rule_ids(client: TestClie
         "PY_ASSERT_TUPLE",
         "PY_RAISE_LITERAL",
         "PY_RAISE_CONTAINER_LITERAL",
+        "PY_RAISE_GENERATOR_EXPRESSION",
         "PY_RAISE_CAUSE_LITERAL",
         "PY_RAISE_CAUSE_CONTAINER_LITERAL",
         "PY_EXCEPT_LITERAL",
@@ -710,6 +711,30 @@ def test_raised_comprehensions_have_exact_api_response(client: TestClient) -> No
                 "message": "raise from 的异常原因必须是异常类、异常实例或 None，不能使用其他常量字面量。",
             },
         ],
+    }
+
+
+def test_raised_generator_expressions_have_exact_api_response(client: TestClient) -> None:
+    code = (
+        "raise (error for error in errors)\n"
+        "raise (\n"
+        "    (error for error in errors)\n"
+        ") from None\n"
+        "raise ValueError(error for error in errors)\n"
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    issue = {
+        "rule_id": "PY_RAISE_GENERATOR_EXPRESSION",
+        "severity": "error",
+        "message": "raise 不能直接抛出生成器表达式，请使用异常类或异常实例。",
+    }
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 2,
+        "issues": [{**issue, "line": line} for line in (1, 3)],
     }
 
 

@@ -172,6 +172,18 @@ def check_raise_container_literal(node: ast.AST) -> ReviewIssue | None:
     )
 
 
+def check_raise_generator_expression(node: ast.AST) -> ReviewIssue | None:
+    """识别 raise 直接抛出的生成器表达式。"""
+    if isinstance(node, ast.Raise) and isinstance(node.exc, ast.GeneratorExp):
+        return ReviewIssue(
+            rule_id="PY_RAISE_GENERATOR_EXPRESSION",
+            severity="error",
+            line=node.exc.lineno,
+            message="raise 不能直接抛出生成器表达式，请使用异常类或异常实例。",
+        )
+    return None
+
+
 def check_raise_cause_literal(node: ast.AST) -> ReviewIssue | None:
     """识别 raise from 后除 None 外的直接常量。"""
     if (
@@ -339,6 +351,7 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         check_assert_tuple,
         check_raise_literal,
         check_raise_container_literal,
+        check_raise_generator_expression,
         check_raise_cause_literal,
         check_raise_cause_container_literal,
         check_literal_identity,

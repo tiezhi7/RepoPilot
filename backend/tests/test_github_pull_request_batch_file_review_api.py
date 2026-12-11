@@ -1196,6 +1196,45 @@ def test_raised_container_is_reported_per_pr_file(
     assert_resources_closed(upstream, clients=1, responses=4)
 
 
+def test_raised_generator_expression_is_reported_per_pr_file(
+    api_client: TestClient,
+    upstream: MockUpstream,
+    review_inputs: list[str],
+) -> None:
+    sources = [
+        "raise (error for error in errors)\n",
+        "raise (\n    (error for error in errors)\n) from None\n",
+        "raise ValueError(error for error in errors)\n",
+    ]
+    upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
+
+    response = api_client.post(API_PATH, json=request_body())
+
+    issue = {
+        "rule_id": "PY_RAISE_GENERATOR_EXPRESSION",
+        "severity": "error",
+        "message": "raise 不能直接抛出生成器表达式，请使用异常类或异常实例。",
+    }
+    expected_issues = [[{**issue, "line": 1}], [{**issue, "line": 2}], []]
+    assert response.status_code == 200
+    assert response.json() == {
+        "repository_url": REPOSITORY_URL,
+        "pull_number": 42,
+        "head_repository_url": f"https://github.com/{upstream.source_name}",
+        "head_sha": HEAD_SHA,
+        "files": [
+            {
+                "file_path": path,
+                "review": {"language": "python", "issue_count": len(issues), "issues": issues},
+            }
+            for path, issues in zip(FILE_PATHS, expected_issues, strict=True)
+        ],
+    }
+    assert review_inputs == sources
+    assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
+    assert_resources_closed(upstream, clients=1, responses=4)
+
+
 def test_raise_cause_literal_is_reported_per_file_in_batch_review(
     api_client: TestClient,
     upstream: MockUpstream,
