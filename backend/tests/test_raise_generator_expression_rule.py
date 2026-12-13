@@ -44,7 +44,6 @@ def test_reports_generator_at_its_opening_line(code: str, line: int) -> None:
         "try:\n    work()\nexcept ValueError:\n    raise\n",
         "raise ValueError(error for error in errors)\n",
         "raise ValueError() from None\n",
-        "raise ValueError() from (error for error in errors)\n",
         "selected = (error for error in errors)\nraise selected\n",
         "selected = (error for error in errors)\n",
     ],

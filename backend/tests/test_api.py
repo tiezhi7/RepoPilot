@@ -405,6 +405,7 @@ def test_openapi_review_issue_exposes_new_and_existing_rule_ids(client: TestClie
         "PY_RAISE_GENERATOR_EXPRESSION",
         "PY_RAISE_CAUSE_LITERAL",
         "PY_RAISE_CAUSE_CONTAINER_LITERAL",
+        "PY_RAISE_CAUSE_GENERATOR_EXPRESSION",
         "PY_EXCEPT_LITERAL",
         "PY_EXCEPT_CONTAINER_LITERAL",
         "PY_EXCEPT_GENERATOR_EXPRESSION",
@@ -811,6 +812,40 @@ def test_raise_cause_comprehensions_have_exact_api_response(client: TestClient) 
                 "message": "raise 不能直接抛出列表、字典或集合推导式，请使用异常类或异常实例。",
             },
             {**cause_issue, "line": 4},
+        ],
+    }
+
+
+def test_raise_cause_generator_expressions_have_exact_api_response(client: TestClient) -> None:
+    code = (
+        "raise ValueError() from (cause for cause in causes)\n"
+        "raise (error for error in errors) from (\n"
+        "    (cause for cause in causes)\n"
+        ")\n"
+        "raise ValueError() from LookupError(cause for cause in causes)\n"
+        "raise ValueError() from None\n"
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    cause_issue = {
+        "rule_id": "PY_RAISE_CAUSE_GENERATOR_EXPRESSION",
+        "severity": "error",
+        "message": "raise from 的异常原因不能使用生成器表达式，请使用异常类、异常实例或 None。",
+    }
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 3,
+        "issues": [
+            {**cause_issue, "line": 1},
+            {
+                "rule_id": "PY_RAISE_GENERATOR_EXPRESSION",
+                "severity": "error",
+                "line": 2,
+                "message": "raise 不能直接抛出生成器表达式，请使用异常类或异常实例。",
+            },
+            {**cause_issue, "line": 3},
         ],
     }
 

@@ -324,6 +324,15 @@ def run(port: int) -> None:
     )
     review(
         port,
+        "异常原因为生成器表达式",
+        "prepare()\nraise ValueError() from (\n    (\n"
+        "        cause for cause in causes\n    )\n)\n",
+        "PY_RAISE_CAUSE_GENERATOR_EXPRESSION",
+        "error",
+        expected_lines=(3,),
+    )
+    review(
+        port,
         "字面量身份比较",
         'result = (\n    value\n    is "ready"\n)\n',
         "PY_LITERAL_IDENTITY",
@@ -475,11 +484,11 @@ def run(port: int) -> None:
     print("PASS PR 批量文件路径验证", flush=True)
 
     health(port, "最后健康检查")
-    print("PASS 全部三十四项真实 HTTP 检查", flush=True)
+    print("PASS 全部三十五项真实 HTTP 检查", flush=True)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查本机容器端口的三十四项真实 HTTP 行为")
+    parser = argparse.ArgumentParser(description="检查本机容器端口的三十五项真实 HTTP 行为")
     parser.add_argument("--port", required=True, type=port_number, help="宿主机端口，1–65535")
     args = parser.parse_args()
     try:

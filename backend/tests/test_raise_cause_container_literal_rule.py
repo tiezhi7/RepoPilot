@@ -60,7 +60,6 @@ def test_reports_cause_comprehension_at_its_opening_line(expression: str) -> Non
         "raise ValueError()\n",
         "try:\n    work()\nexcept ValueError:\n    raise\n",
         "raise ValueError() from LookupError([cause for cause in causes])\n",
-        "raise ValueError() from (cause for cause in causes)\n",
         "causes = [LookupError]\n",
         "selected = [cause for cause in causes]\n",
     ],

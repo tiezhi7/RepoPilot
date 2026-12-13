@@ -223,6 +223,18 @@ def check_raise_cause_container_literal(node: ast.AST) -> ReviewIssue | None:
     )
 
 
+def check_raise_cause_generator_expression(node: ast.AST) -> ReviewIssue | None:
+    """识别 raise from 后直接使用的生成器表达式。"""
+    if isinstance(node, ast.Raise) and isinstance(node.cause, ast.GeneratorExp):
+        return ReviewIssue(
+            rule_id="PY_RAISE_CAUSE_GENERATOR_EXPRESSION",
+            severity="error",
+            line=node.cause.lineno,
+            message="raise from 的异常原因不能使用生成器表达式，请使用异常类、异常实例或 None。",
+        )
+    return None
+
+
 def _is_identity_literal(node: ast.AST) -> bool:
     """识别直接字面量或单层带符号数字，不计算表达式的值。"""
     if isinstance(node, ast.Constant):
@@ -354,6 +366,7 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         check_raise_generator_expression,
         check_raise_cause_literal,
         check_raise_cause_container_literal,
+        check_raise_cause_generator_expression,
         check_literal_identity,
     )
     issues: list[ReviewIssue] = []

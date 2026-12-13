@@ -90,6 +90,10 @@ RAISE_CAUSE_CONTAINER_COMPREHENSION_REQUEST = {
         "        name: cause for name, cause in causes\n    }\n)\n"
     )
 }
+RAISE_CAUSE_GENERATOR_EXPRESSION_REQUEST = {
+    "code": "prepare()\nraise ValueError() from (\n    (\n"
+    "        cause for cause in causes\n    )\n)\n"
+}
 LITERAL_IDENTITY_CODE = 'result = (\n    value\n    is "ready"\n)\n'
 LITERAL_IDENTITY_REQUEST = {"code": LITERAL_IDENTITY_CODE}
 DUPLICATE_DICT_STRING_KEY_REQUEST = {
@@ -101,7 +105,7 @@ FINALLY_RETURN_REQUEST = {
 FINALLY_LOOP_CONTROL_REQUEST = {
     "code": "for item in items:\n    try:\n        work(item)\n    finally:\n        continue\n"
 }
-SUCCESS_MESSAGE = "PASS 全部三十四项真实 HTTP 检查"
+SUCCESS_MESSAGE = "PASS 全部三十五项真实 HTTP 检查"
 
 
 def mutable_default_response(line: int = 2) -> dict[str, object]:
@@ -301,6 +305,21 @@ def raise_cause_container_response(
     }
 
 
+def raise_cause_generator_expression_response() -> dict[str, object]:
+    return {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_RAISE_CAUSE_GENERATOR_EXPRESSION",
+                "severity": "error",
+                "line": 3,
+                "message": "raise from 的异常原因不能使用生成器表达式，请使用异常类、异常实例或 None。",
+            }
+        ],
+    }
+
+
 def literal_identity_response() -> dict[str, object]:
     return {
         "language": "python",
@@ -412,6 +431,9 @@ class Scenario:
             "raise from 的异常原因不能使用列表、字典或集合推导式，请使用异常类、异常实例或 None。"
         )
     )
+    raise_cause_generator_expression_body: object = field(
+        default_factory=raise_cause_generator_expression_response
+    )
     literal_identity_status: int = 200
     literal_identity_body: object = field(default_factory=literal_identity_response)
     duplicate_dict_string_key_status: int = 200
@@ -492,6 +514,8 @@ def response_for(scenario: Scenario, method: str, path: str, payload: object) ->
             return 200, scenario.raise_cause_container_literal_body
         if payload == RAISE_CAUSE_CONTAINER_COMPREHENSION_REQUEST:
             return 200, scenario.raise_cause_container_comprehension_body
+        if payload == RAISE_CAUSE_GENERATOR_EXPRESSION_REQUEST:
+            return 200, scenario.raise_cause_generator_expression_body
         if payload == LITERAL_IDENTITY_REQUEST:
             return scenario.literal_identity_status, scenario.literal_identity_body
         if payload == DUPLICATE_DICT_STRING_KEY_REQUEST:
@@ -619,7 +643,7 @@ def run_smoke(
 
 
 @pytest.mark.parametrize("extra_route", [False, True], ids=["eight-routes", "allows-future-route"])
-def test_thirty_four_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
+def test_thirty_five_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
     scenario = Scenario(extra_route=extra_route)
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path)
@@ -651,6 +675,7 @@ def test_thirty_four_checks_send_expected_requests(tmp_path: Path, extra_route: 
         "异常原因为常量字面量",
         "异常原因为容器字面量",
         "异常原因为容器推导式",
+        "异常原因为生成器表达式",
         "字面量身份比较",
         "重复字典字符串键",
         "finally 中直接 return",
@@ -688,6 +713,7 @@ def test_thirty_four_checks_send_expected_requests(tmp_path: Path, extra_route: 
         ("POST", "/api/v1/reviews", RAISE_CAUSE_LITERAL_REQUEST),
         ("POST", "/api/v1/reviews", RAISE_CAUSE_CONTAINER_LITERAL_REQUEST),
         ("POST", "/api/v1/reviews", RAISE_CAUSE_CONTAINER_COMPREHENSION_REQUEST),
+        ("POST", "/api/v1/reviews", RAISE_CAUSE_GENERATOR_EXPRESSION_REQUEST),
         ("POST", "/api/v1/reviews", LITERAL_IDENTITY_REQUEST),
         ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST),
         ("POST", "/api/v1/reviews", FINALLY_RETURN_REQUEST),
@@ -973,7 +999,7 @@ def test_optimized_python_still_checks_batch_path_list(
     assert scenario.requests.count(("GET", "/health", None)) == 1
 
 
-def test_optimized_python_completes_all_thirty_four_checks(tmp_path: Path) -> None:
+def test_optimized_python_completes_all_thirty_five_checks(tmp_path: Path) -> None:
     scenario = Scenario()
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path, optimized=True)
@@ -982,7 +1008,7 @@ def test_optimized_python_completes_all_thirty_four_checks(tmp_path: Path) -> No
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stderr == ""
     assert SUCCESS_MESSAGE in result.stdout
-    assert len(scenario.requests) == 34
+    assert len(scenario.requests) == 35
     assert scenario.requests[-2:] == [
         ("POST", BATCH_REVIEW_PATH, BATCH_REVIEW_REQUEST),
         ("GET", "/health", None),
@@ -1007,6 +1033,11 @@ def test_optimized_python_completes_all_thirty_four_checks(tmp_path: Path) -> No
         "POST",
         "/api/v1/reviews",
         RAISE_CAUSE_CONTAINER_COMPREHENSION_REQUEST,
+    ) in scenario.requests
+    assert (
+        "POST",
+        "/api/v1/reviews",
+        RAISE_CAUSE_GENERATOR_EXPRESSION_REQUEST,
     ) in scenario.requests
     assert ("POST", "/api/v1/reviews", LITERAL_IDENTITY_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", DUPLICATE_DICT_STRING_KEY_REQUEST) in scenario.requests
@@ -1769,4 +1800,42 @@ def test_optimized_smoke_rejects_wrong_raised_generator_expression_result(
     assert "PASS 抛出生成器表达式" not in result.stdout
     assert SUCCESS_MESSAGE not in result.stdout
     assert scenario.requests[-1] == ("POST", "/api/v1/reviews", RAISE_GENERATOR_EXPRESSION_REQUEST)
+    assert scenario.requests.count(("GET", "/health", None)) == 1
+
+
+@pytest.mark.parametrize(
+    ("response_changes", "issue_changes", "message"),
+    [
+        ({"issue_count": 0, "issues": []}, {}, "应恰好包含一个问题"),
+        ({}, {"rule_id": "PY_RAISE_GENERATOR_EXPRESSION"}, "rule_id 不正确"),
+        ({}, {"severity": "warning"}, "severity 不正确"),
+        ({}, {"line": 2}, "行号应为 3"),
+    ],
+    ids=["missing-finding", "wrong-rule-id", "wrong-severity", "raise-line"],
+)
+def test_optimized_smoke_rejects_wrong_raise_cause_generator_expression_result(
+    tmp_path: Path,
+    response_changes: dict[str, object],
+    issue_changes: dict[str, object],
+    message: str,
+) -> None:
+    body = raise_cause_generator_expression_response()
+    issues = body["issues"]
+    assert isinstance(issues, list) and isinstance(issues[0], dict)
+    issues[0].update(issue_changes)
+    body.update(response_changes)
+    scenario = Scenario(raise_cause_generator_expression_body=body)
+    with local_server(scenario) as port:
+        result = run_smoke(port, tmp_path, optimized=True)
+
+    assert "-O" in result.args
+    assert result.returncode == 1
+    assert f"异常原因为生成器表达式 {message}" in result.stderr
+    assert "PASS 异常原因为生成器表达式" not in result.stdout
+    assert SUCCESS_MESSAGE not in result.stdout
+    assert scenario.requests[-1] == (
+        "POST",
+        "/api/v1/reviews",
+        RAISE_CAUSE_GENERATOR_EXPRESSION_REQUEST,
+    )
     assert scenario.requests.count(("GET", "/health", None)) == 1
