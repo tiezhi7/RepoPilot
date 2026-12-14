@@ -151,6 +151,18 @@ def check_raise_literal(node: ast.AST) -> ReviewIssue | None:
     return None
 
 
+def check_raise_fstring(node: ast.AST) -> ReviewIssue | None:
+    """识别 raise 直接抛出的 f-string。"""
+    if isinstance(node, ast.Raise) and isinstance(node.exc, ast.JoinedStr):
+        return ReviewIssue(
+            rule_id="PY_RAISE_FSTRING",
+            severity="error",
+            line=node.exc.lineno,
+            message="raise 不能直接抛出 f-string，请将字符串作为异常实例的消息。",
+        )
+    return None
+
+
 def check_raise_container_literal(node: ast.AST) -> ReviewIssue | None:
     """识别 raise 直接抛出的容器字面量或推导式。"""
     if not isinstance(node, ast.Raise):
@@ -362,6 +374,7 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         check_except_generator_expression,
         check_assert_tuple,
         check_raise_literal,
+        check_raise_fstring,
         check_raise_container_literal,
         check_raise_generator_expression,
         check_raise_cause_literal,

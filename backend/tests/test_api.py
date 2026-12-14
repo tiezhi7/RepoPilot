@@ -401,6 +401,7 @@ def test_openapi_review_issue_exposes_new_and_existing_rule_ids(client: TestClie
         "PY_EXCEPT_BOOLEAN_OPERATOR",
         "PY_ASSERT_TUPLE",
         "PY_RAISE_LITERAL",
+        "PY_RAISE_FSTRING",
         "PY_RAISE_CONTAINER_LITERAL",
         "PY_RAISE_GENERATOR_EXPRESSION",
         "PY_RAISE_CAUSE_LITERAL",
@@ -846,6 +847,38 @@ def test_raise_cause_generator_expressions_have_exact_api_response(client: TestC
                 "message": "raise 不能直接抛出生成器表达式，请使用异常类或异常实例。",
             },
             {**cause_issue, "line": 3},
+        ],
+    }
+
+
+def test_raised_fstring_has_exact_api_response(client: TestClient) -> None:
+    code = (
+        'raise f"bad input: {value}"\n'
+        'raise (\n    f"bad input" f": {value}"\n) from None\n'
+        'raise ValueError(f"bad input: {value}")\n'
+        'raise "plain string"\n'
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    fstring_issue = {
+        "rule_id": "PY_RAISE_FSTRING",
+        "severity": "error",
+        "message": "raise 不能直接抛出 f-string，请将字符串作为异常实例的消息。",
+    }
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 3,
+        "issues": [
+            {**fstring_issue, "line": 1},
+            {**fstring_issue, "line": 3},
+            {
+                "rule_id": "PY_RAISE_LITERAL",
+                "severity": "error",
+                "line": 6,
+                "message": 'raise 不能抛出常量字面量，请使用异常类或异常实例，例如 ValueError("错误说明")。',
+            },
         ],
     }
 

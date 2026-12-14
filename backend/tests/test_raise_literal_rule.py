@@ -29,7 +29,6 @@ def test_reports_literal_at_raise_line(literal: str) -> None:
         "raise captured_error\n",
         "raise captured_error from captured_cause\n",
         "raise -1\n",
-        'raise f"bad input: {value}"\n',
         'message = "bad input"\n',
     ],
 )
