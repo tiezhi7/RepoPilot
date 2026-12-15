@@ -35,7 +35,6 @@ def test_reports_fstring_at_expression_line(code: str, line: int) -> None:
     [
         'raise ValueError(f"bad input: {value}")\n',
         'message = f"bad input: {value}"\n',
-        'raise ValueError() from f"bad cause: {value}"\n',
         'error = f"bad input: {value}"\nraise error\n',
         "try:\n    work()\nexcept LookupError:\n    raise\n",
     ],

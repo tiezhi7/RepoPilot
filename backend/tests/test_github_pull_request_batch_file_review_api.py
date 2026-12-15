@@ -1425,6 +1425,51 @@ def test_raise_cause_generator_expression_is_reported_per_pr_file(
     assert_resources_closed(upstream, clients=1, responses=4)
 
 
+def test_raise_cause_fstring_is_reported_per_pr_file(
+    api_client: TestClient,
+    upstream: MockUpstream,
+    review_inputs: list[str],
+) -> None:
+    sources = [
+        'prepare()\nraise ValueError() from (\n    f"cause: {value}"\n)\n',
+        'raise f"raised: {value}" from f"cause"\n',
+        'raise ValueError() from LookupError(f"cause: {value}")\n',
+    ]
+    upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
+
+    response = api_client.post(API_PATH, json=request_body())
+
+    cause_issue = {
+        "rule_id": "PY_RAISE_CAUSE_FSTRING",
+        "severity": "error",
+        "message": "raise from 的异常原因不能使用 f-string，请使用异常类、异常实例或 None。",
+    }
+    raised_issue = {
+        "rule_id": "PY_RAISE_FSTRING",
+        "severity": "error",
+        "line": 1,
+        "message": "raise 不能直接抛出 f-string，请将字符串作为异常实例的消息。",
+    }
+    expected_issues = [[{**cause_issue, "line": 3}], [raised_issue, {**cause_issue, "line": 1}], []]
+    assert response.status_code == 200
+    assert response.json() == {
+        "repository_url": REPOSITORY_URL,
+        "pull_number": 42,
+        "head_repository_url": f"https://github.com/{upstream.source_name}",
+        "head_sha": HEAD_SHA,
+        "files": [
+            {
+                "file_path": path,
+                "review": {"language": "python", "issue_count": len(issues), "issues": issues},
+            }
+            for path, issues in zip(FILE_PATHS, expected_issues, strict=True)
+        ],
+    }
+    assert review_inputs == sources
+    assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
+    assert_resources_closed(upstream, clients=1, responses=4)
+
+
 def test_except_literal_is_reported_per_file_in_batch_review(
     api_client: TestClient,
     upstream: MockUpstream,

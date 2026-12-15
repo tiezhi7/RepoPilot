@@ -405,6 +405,7 @@ def test_openapi_review_issue_exposes_new_and_existing_rule_ids(client: TestClie
         "PY_RAISE_CONTAINER_LITERAL",
         "PY_RAISE_GENERATOR_EXPRESSION",
         "PY_RAISE_CAUSE_LITERAL",
+        "PY_RAISE_CAUSE_FSTRING",
         "PY_RAISE_CAUSE_CONTAINER_LITERAL",
         "PY_RAISE_CAUSE_GENERATOR_EXPRESSION",
         "PY_EXCEPT_LITERAL",
@@ -879,6 +880,38 @@ def test_raised_fstring_has_exact_api_response(client: TestClient) -> None:
                 "line": 6,
                 "message": 'raise 不能抛出常量字面量，请使用异常类或异常实例，例如 ValueError("错误说明")。',
             },
+        ],
+    }
+
+
+def test_raise_cause_fstring_has_exact_api_response(client: TestClient) -> None:
+    code = (
+        'prepare()\nraise ValueError() from (\n    f"cause: {value}"\n)\n'
+        'raise f"raised: {value}" from f"cause: {value}"\n'
+        'raise ValueError() from LookupError(f"cause: {value}")\n'
+        "raise ValueError() from None\n"
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    cause_issue = {
+        "rule_id": "PY_RAISE_CAUSE_FSTRING",
+        "severity": "error",
+        "message": "raise from 的异常原因不能使用 f-string，请使用异常类、异常实例或 None。",
+    }
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 3,
+        "issues": [
+            {**cause_issue, "line": 3},
+            {
+                "rule_id": "PY_RAISE_FSTRING",
+                "severity": "error",
+                "line": 5,
+                "message": "raise 不能直接抛出 f-string，请将字符串作为异常实例的消息。",
+            },
+            {**cause_issue, "line": 5},
         ],
     }
 

@@ -30,7 +30,6 @@ def test_reports_literal_at_cause_line(literal: str) -> None:
         "raise ValueError()\n",
         "try:\n    work()\nexcept ValueError:\n    raise\n",
         "raise ValueError() from -1\n",
-        'raise ValueError() from f"cause: {value}"\n',
         'cause = "cause"\n',
     ],
 )
