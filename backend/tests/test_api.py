@@ -409,6 +409,7 @@ def test_openapi_review_issue_exposes_new_and_existing_rule_ids(client: TestClie
         "PY_RAISE_CAUSE_CONTAINER_LITERAL",
         "PY_RAISE_CAUSE_GENERATOR_EXPRESSION",
         "PY_EXCEPT_LITERAL",
+        "PY_EXCEPT_FSTRING",
         "PY_EXCEPT_CONTAINER_LITERAL",
         "PY_EXCEPT_GENERATOR_EXPRESSION",
     }
@@ -913,6 +914,28 @@ def test_raise_cause_fstring_has_exact_api_response(client: TestClient) -> None:
             },
             {**cause_issue, "line": 5},
         ],
+    }
+
+
+def test_except_fstring_has_exact_api_response(client: TestClient) -> None:
+    code = (
+        'try:\n    work()\nexcept f"kind: {value}" as caught:\n    recover(caught)\n'
+        'try:\n    work()\nexcept* (\n    f"kind"\n):\n    recover()\n'
+        'except* (ValueError, TypeError):\n    recover(f"kind: {value}")\n'
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    issue = {
+        "rule_id": "PY_EXCEPT_FSTRING",
+        "severity": "error",
+        "message": "except 或 except* 不能使用 f-string 作为异常类型，请使用异常类或异常类元组。",
+    }
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 2,
+        "issues": [{**issue, "line": 3}, {**issue, "line": 8}],
     }
 
 

@@ -91,6 +91,18 @@ def check_except_literal(node: ast.AST) -> list[ReviewIssue]:
     ]
 
 
+def check_except_fstring(node: ast.AST) -> ReviewIssue | None:
+    """识别直接作为 except 或 except* 异常类型的 f-string。"""
+    if isinstance(node, ast.ExceptHandler) and isinstance(node.type, ast.JoinedStr):
+        return ReviewIssue(
+            rule_id="PY_EXCEPT_FSTRING",
+            severity="error",
+            line=node.type.lineno,
+            message="except 或 except* 不能使用 f-string 作为异常类型，请使用异常类或异常类元组。",
+        )
+    return None
+
+
 def check_except_container_literal(node: ast.AST) -> ReviewIssue | None:
     """识别异常类型位置上的列表、字典和集合字面量及推导式。"""
     if not isinstance(node, ast.ExceptHandler):
@@ -382,6 +394,7 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         check_bare_except,
         check_broad_except_pass,
         check_except_boolean_operator,
+        check_except_fstring,
         check_except_container_literal,
         check_except_generator_expression,
         check_assert_tuple,

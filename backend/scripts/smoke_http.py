@@ -234,6 +234,14 @@ def run(port: int) -> None:
     )
     review(
         port,
+        "异常类型为 f-string",
+        'try:\n    work()\nexcept* (\n    f"kind: {value}"\n):\n    recover()\n',
+        "PY_EXCEPT_FSTRING",
+        "error",
+        expected_lines=(4,),
+    )
+    review(
+        port,
         "异常类型使用容器字面量",
         "try:\n    work()\nexcept (\n    [ValueError, TypeError]\n):\n    recover()\n",
         "PY_EXCEPT_CONTAINER_LITERAL",
@@ -500,11 +508,11 @@ def run(port: int) -> None:
     print("PASS PR 批量文件路径验证", flush=True)
 
     health(port, "最后健康检查")
-    print("PASS 全部三十七项真实 HTTP 检查", flush=True)
+    print("PASS 全部三十八项真实 HTTP 检查", flush=True)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查本机容器端口的三十七项真实 HTTP 行为")
+    parser = argparse.ArgumentParser(description="检查本机容器端口的三十八项真实 HTTP 行为")
     parser.add_argument("--port", required=True, type=port_number, help="宿主机端口，1–65535")
     args = parser.parse_args()
     try:

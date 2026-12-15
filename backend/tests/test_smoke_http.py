@@ -55,6 +55,9 @@ EXCEPT_LITERAL_REQUEST = {"code": "try:\n    work()\nexcept* (\n    None\n):\n  
 EXCEPT_TUPLE_LITERAL_REQUEST = {
     "code": 'try:\n    work()\nexcept (\n    ValueError,\n    None,\n    "error",\n):\n    recover()\n'
 }
+EXCEPT_FSTRING_REQUEST = {
+    "code": 'try:\n    work()\nexcept* (\n    f"kind: {value}"\n):\n    recover()\n'
+}
 EXCEPT_CONTAINER_LITERAL_REQUEST = {
     "code": "try:\n    work()\nexcept (\n    [ValueError, TypeError]\n):\n    recover()\n"
 }
@@ -109,7 +112,7 @@ FINALLY_RETURN_REQUEST = {
 FINALLY_LOOP_CONTROL_REQUEST = {
     "code": "for item in items:\n    try:\n        work(item)\n    finally:\n        continue\n"
 }
-SUCCESS_MESSAGE = "PASS 全部三十七项真实 HTTP 检查"
+SUCCESS_MESSAGE = "PASS 全部三十八项真实 HTTP 检查"
 
 
 def mutable_default_response(line: int = 2) -> dict[str, object]:
@@ -182,6 +185,21 @@ def except_tuple_literal_response() -> dict[str, object]:
         "language": "python",
         "issue_count": 2,
         "issues": [{**issue, "line": 5}, {**issue, "line": 6}],
+    }
+
+
+def except_fstring_response() -> dict[str, object]:
+    return {
+        "language": "python",
+        "issue_count": 1,
+        "issues": [
+            {
+                "rule_id": "PY_EXCEPT_FSTRING",
+                "severity": "error",
+                "line": 4,
+                "message": "except 或 except* 不能使用 f-string 作为异常类型，请使用异常类或异常类元组。",
+            }
+        ],
     }
 
 
@@ -438,6 +456,7 @@ class Scenario:
     except_boolean_operator_body: object = field(default_factory=except_boolean_operator_response)
     except_literal_body: object = field(default_factory=except_literal_response)
     except_tuple_literal_body: object = field(default_factory=except_tuple_literal_response)
+    except_fstring_body: object = field(default_factory=except_fstring_response)
     except_container_literal_body: object = field(default_factory=except_container_response)
     except_container_comprehension_body: object = field(
         default_factory=lambda: except_container_response("推导式")
@@ -528,6 +547,8 @@ def response_for(scenario: Scenario, method: str, path: str, payload: object) ->
             return 200, scenario.except_literal_body
         if payload == EXCEPT_TUPLE_LITERAL_REQUEST:
             return 200, scenario.except_tuple_literal_body
+        if payload == EXCEPT_FSTRING_REQUEST:
+            return 200, scenario.except_fstring_body
         if payload == EXCEPT_CONTAINER_LITERAL_REQUEST:
             return 200, scenario.except_container_literal_body
         if payload == EXCEPT_CONTAINER_COMPREHENSION_REQUEST:
@@ -683,7 +704,7 @@ def run_smoke(
 
 
 @pytest.mark.parametrize("extra_route", [False, True], ids=["eight-routes", "allows-future-route"])
-def test_thirty_seven_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
+def test_thirty_eight_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
     scenario = Scenario(extra_route=extra_route)
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path)
@@ -704,6 +725,7 @@ def test_thirty_seven_checks_send_expected_requests(tmp_path: Path, extra_route:
         "异常类型中的布尔表达式",
         "异常类型为常量字面量",
         "异常类型元组含常量字面量",
+        "异常类型为 f-string",
         "异常类型使用容器字面量",
         "异常类型使用容器推导式",
         "异常类型使用生成器表达式",
@@ -744,6 +766,7 @@ def test_thirty_seven_checks_send_expected_requests(tmp_path: Path, extra_route:
         ("POST", "/api/v1/reviews", EXCEPT_BOOLEAN_OPERATOR_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_LITERAL_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_TUPLE_LITERAL_REQUEST),
+        ("POST", "/api/v1/reviews", EXCEPT_FSTRING_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_CONTAINER_LITERAL_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_CONTAINER_COMPREHENSION_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_GENERATOR_EXPRESSION_REQUEST),
@@ -1043,7 +1066,7 @@ def test_optimized_python_still_checks_batch_path_list(
     assert scenario.requests.count(("GET", "/health", None)) == 1
 
 
-def test_optimized_python_completes_all_thirty_seven_checks(tmp_path: Path) -> None:
+def test_optimized_python_completes_all_thirty_eight_checks(tmp_path: Path) -> None:
     scenario = Scenario()
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path, optimized=True)
@@ -1052,7 +1075,7 @@ def test_optimized_python_completes_all_thirty_seven_checks(tmp_path: Path) -> N
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stderr == ""
     assert SUCCESS_MESSAGE in result.stdout
-    assert len(scenario.requests) == 37
+    assert len(scenario.requests) == 38
     assert scenario.requests[-2:] == [
         ("POST", BATCH_REVIEW_PATH, BATCH_REVIEW_REQUEST),
         ("GET", "/health", None),
@@ -1063,6 +1086,7 @@ def test_optimized_python_completes_all_thirty_seven_checks(tmp_path: Path) -> N
     assert ("POST", "/api/v1/reviews", EXCEPT_BOOLEAN_OPERATOR_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", EXCEPT_LITERAL_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", EXCEPT_TUPLE_LITERAL_REQUEST) in scenario.requests
+    assert ("POST", "/api/v1/reviews", EXCEPT_FSTRING_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", EXCEPT_CONTAINER_LITERAL_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", EXCEPT_CONTAINER_COMPREHENSION_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", EXCEPT_GENERATOR_EXPRESSION_REQUEST) in scenario.requests
@@ -1952,4 +1976,38 @@ def test_optimized_smoke_rejects_wrong_raise_cause_fstring_result(
     assert "PASS 异常原因为 f-string" not in result.stdout
     assert SUCCESS_MESSAGE not in result.stdout
     assert scenario.requests[-1] == ("POST", "/api/v1/reviews", RAISE_CAUSE_FSTRING_REQUEST)
+    assert scenario.requests.count(("GET", "/health", None)) == 1
+
+
+@pytest.mark.parametrize(
+    ("response_changes", "issue_changes", "message"),
+    [
+        ({"issue_count": 0, "issues": []}, {}, "应恰好包含一个问题"),
+        ({}, {"rule_id": "PY_EXCEPT_LITERAL"}, "rule_id 不正确"),
+        ({}, {"severity": "warning"}, "severity 不正确"),
+        ({}, {"line": 3}, "行号应为 4"),
+    ],
+    ids=["missing-finding", "wrong-rule-id", "wrong-severity", "handler-line"],
+)
+def test_optimized_smoke_rejects_wrong_except_fstring_result(
+    tmp_path: Path,
+    response_changes: dict[str, object],
+    issue_changes: dict[str, object],
+    message: str,
+) -> None:
+    body = except_fstring_response()
+    issues = body["issues"]
+    assert isinstance(issues, list) and isinstance(issues[0], dict)
+    issues[0].update(issue_changes)
+    body.update(response_changes)
+    scenario = Scenario(except_fstring_body=body)
+    with local_server(scenario) as port:
+        result = run_smoke(port, tmp_path, optimized=True)
+
+    assert "-O" in result.args
+    assert result.returncode == 1
+    assert f"异常类型为 f-string {message}" in result.stderr
+    assert "PASS 异常类型为 f-string" not in result.stdout
+    assert SUCCESS_MESSAGE not in result.stdout
+    assert scenario.requests[-1] == ("POST", "/api/v1/reviews", EXCEPT_FSTRING_REQUEST)
     assert scenario.requests.count(("GET", "/health", None)) == 1

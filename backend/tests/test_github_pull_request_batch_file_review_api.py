@@ -1470,6 +1470,45 @@ def test_raise_cause_fstring_is_reported_per_pr_file(
     assert_resources_closed(upstream, clients=1, responses=4)
 
 
+def test_except_fstring_is_reported_per_pr_file(
+    api_client: TestClient,
+    upstream: MockUpstream,
+    review_inputs: list[str],
+) -> None:
+    sources = [
+        'try:\n    work()\nexcept f"kind: {value}":\n    recover()\n',
+        'try:\n    work()\nexcept* (\n    f"kind: {value}"\n):\n    recover()\n',
+        'try:\n    work()\nexcept (ValueError, TypeError):\n    recover(f"kind: {value}")\n',
+    ]
+    upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
+
+    response = api_client.post(API_PATH, json=request_body())
+
+    issue = {
+        "rule_id": "PY_EXCEPT_FSTRING",
+        "severity": "error",
+        "message": "except 或 except* 不能使用 f-string 作为异常类型，请使用异常类或异常类元组。",
+    }
+    expected_issues = [[{**issue, "line": 3}], [{**issue, "line": 4}], []]
+    assert response.status_code == 200
+    assert response.json() == {
+        "repository_url": REPOSITORY_URL,
+        "pull_number": 42,
+        "head_repository_url": f"https://github.com/{upstream.source_name}",
+        "head_sha": HEAD_SHA,
+        "files": [
+            {
+                "file_path": path,
+                "review": {"language": "python", "issue_count": len(issues), "issues": issues},
+            }
+            for path, issues in zip(FILE_PATHS, expected_issues, strict=True)
+        ],
+    }
+    assert review_inputs == sources
+    assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
+    assert_resources_closed(upstream, clients=1, responses=4)
+
+
 def test_except_literal_is_reported_per_file_in_batch_review(
     api_client: TestClient,
     upstream: MockUpstream,
