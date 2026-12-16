@@ -939,6 +939,45 @@ def test_except_fstring_has_exact_api_response(client: TestClient) -> None:
     }
 
 
+@pytest.mark.parametrize("handler", ["except", "except*"])
+def test_except_tuple_fstrings_have_exact_api_response(client: TestClient, handler: str) -> None:
+    code = (
+        "try:\n"
+        "    work()\n"
+        f"{handler} (\n"
+        "    ValueError,\n"
+        '    f"first: {value}",\n'
+        "    None,\n"
+        '    f"second", f"third",\n'
+        ") as caught:\n"
+        "    recover(caught)\n"
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    fstring_issue = {
+        "rule_id": "PY_EXCEPT_FSTRING",
+        "severity": "error",
+        "message": "except 或 except* 不能使用 f-string 作为异常类型，请使用异常类或异常类元组。",
+    }
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 4,
+        "issues": [
+            {**fstring_issue, "line": 5},
+            {
+                "rule_id": "PY_EXCEPT_LITERAL",
+                "severity": "error",
+                "line": 6,
+                "message": "except 或 except* 需要异常类或异常类元组，不能直接使用常量字面量。",
+            },
+            {**fstring_issue, "line": 7},
+            {**fstring_issue, "line": 7},
+        ],
+    }
+
+
 def test_except_literal_has_exact_api_response(client: TestClient) -> None:
     code = "try:\n    work()\nexcept* (\n    None\n):\n    recover()\n"
 

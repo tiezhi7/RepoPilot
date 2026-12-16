@@ -1,4 +1,4 @@
-"""验证 except 和 except* 直接使用 f-string 时会报告错误。"""
+"""验证 except 和 except* 中直接使用的 f-string 及异常类型元组的最外层元素。"""
 
 from pathlib import Path
 
@@ -18,6 +18,9 @@ MESSAGE = "except 或 except* 不能使用 f-string 作为异常类型，请使�
         pytest.param('(\n    f"kind: {value}"\n)', 4, id="multi-line"),
         pytest.param('f"kind"', 3, id="no-interpolation"),
         pytest.param('"kind: " f"{value}"', 3, id="adjacent-strings"),
+        pytest.param('(f"kind",)', 3, id="single-member-tuple"),
+        pytest.param('(ValueError, f"kind: {value}")', 3, id="tuple-member"),
+        pytest.param('(ValueError, "kind: " f"{value}")', 3, id="tuple-adjacent-strings"),
     ],
 )
 def test_reports_fstring_at_expression_line(handler: str, expression: str, line: int) -> None:
@@ -29,16 +32,57 @@ def test_reports_fstring_at_expression_line(handler: str, expression: str, line:
 
 
 @pytest.mark.parametrize("handler", ["except", "except*"])
+def test_reports_each_tuple_fstring_at_its_own_line(handler: str) -> None:
+    code = (
+        "try:\n"
+        "    work()\n"
+        f"{handler} (\n"
+        "    ValueError,\n"
+        '    f"first: {value}",\n'
+        '    f"second", f"third",\n'
+        "):\n"
+        "    recover()\n"
+    )
+
+    assert [issue.model_dump() for issue in review_python(code)] == [
+        {"rule_id": RULE_ID, "severity": "error", "line": line, "message": MESSAGE}
+        for line in (5, 6, 6)
+    ]
+
+
+@pytest.mark.parametrize("handler", ["except", "except*"])
+def test_distinguishes_constants_and_fstrings_in_one_tuple(handler: str) -> None:
+    code = (
+        "try:\n"
+        "    work()\n"
+        f"{handler} (\n"
+        "    None,\n"
+        '    f"kind: {value}",\n'
+        '    "error",\n'
+        "):\n"
+        "    recover()\n"
+    )
+
+    assert [(issue.rule_id, issue.line) for issue in review_python(code)] == [
+        ("PY_EXCEPT_LITERAL", 4),
+        (RULE_ID, 5),
+        ("PY_EXCEPT_LITERAL", 6),
+    ]
+
+
+@pytest.mark.parametrize("handler", ["except", "except*"])
 @pytest.mark.parametrize(
     "expression",
     [
         "ValueError",
         "(ValueError, TypeError)",
-        '(ValueError, f"kind: {value}")',
         'resolve_exception_type(f"kind: {value}")',
+        '(ValueError, resolve_exception_type(f"kind: {value}"))',
+        '(ValueError, (TypeError, f"kind: {value}"))',
+        '(ValueError, [f"kind: {value}"])',
     ],
 )
-def test_checks_only_the_direct_exception_type(handler: str, expression: str) -> None:
+def test_does_not_descend_into_exception_type_expressions(handler: str, expression: str) -> None:
     code = f"try:\n    work()\n{handler} {expression}:\n    recover()\n"
 
     assert review_python(code) == []
@@ -69,13 +113,14 @@ def test_keeps_fstring_constant_and_boolean_findings_separate() -> None:
     ]
 
 
-def test_fstring_exception_type_is_not_evaluated(tmp_path: Path) -> None:
+@pytest.mark.parametrize("expression", ['f"{path.touch()}"', '(ValueError, f"{path.touch()}")'])
+def test_fstring_exception_type_is_not_evaluated(tmp_path: Path, expression: str) -> None:
     target = tmp_path / "except-fstring-must-not-run.txt"
     code = (
         f"from pathlib import Path\npath = Path({str(target)!r})\n"
         "try:\n"
         "    raise ValueError\n"
-        'except f"{path.touch()}":\n'
+        f"except {expression}:\n"
         "    recover()\n"
     )
 

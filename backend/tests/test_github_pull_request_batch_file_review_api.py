@@ -1470,16 +1470,46 @@ def test_raise_cause_fstring_is_reported_per_pr_file(
     assert_resources_closed(upstream, clients=1, responses=4)
 
 
+@pytest.mark.parametrize(
+    ("sources", "expected_lines"),
+    [
+        pytest.param(
+            [
+                'try:\n    work()\nexcept f"kind: {value}":\n    recover()\n',
+                'try:\n    work()\nexcept* (\n    f"kind: {value}"\n):\n    recover()\n',
+                'try:\n    work()\nexcept (ValueError, TypeError):\n    recover(f"kind: {value}")\n',
+            ],
+            [[3], [4], []],
+            id="direct",
+        ),
+        pytest.param(
+            [
+                (
+                    "try:\n    work()\nexcept (\n"
+                    "    ValueError,\n"
+                    '    f"first: {value}",\n'
+                    '    f"second",\n'
+                    "):\n    recover()\n"
+                ),
+                'try:\n    work()\nexcept* (f"kind: {value}",):\n    recover()\n',
+                (
+                    "try:\n    work()\n"
+                    'except (resolve(f"kind: {value}"), (ValueError, f"nested")):\n'
+                    "    recover()\n"
+                ),
+            ],
+            [[5, 6], [3], []],
+            id="tuple",
+        ),
+    ],
+)
 def test_except_fstring_is_reported_per_pr_file(
     api_client: TestClient,
     upstream: MockUpstream,
     review_inputs: list[str],
+    sources: list[str],
+    expected_lines: list[list[int]],
 ) -> None:
-    sources = [
-        'try:\n    work()\nexcept f"kind: {value}":\n    recover()\n',
-        'try:\n    work()\nexcept* (\n    f"kind: {value}"\n):\n    recover()\n',
-        'try:\n    work()\nexcept (ValueError, TypeError):\n    recover(f"kind: {value}")\n',
-    ]
     upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
 
     response = api_client.post(API_PATH, json=request_body())
@@ -1489,7 +1519,7 @@ def test_except_fstring_is_reported_per_pr_file(
         "severity": "error",
         "message": "except 或 except* 不能使用 f-string 作为异常类型，请使用异常类或异常类元组。",
     }
-    expected_issues = [[{**issue, "line": 3}], [{**issue, "line": 4}], []]
+    expected_issues = [[{**issue, "line": line} for line in lines] for lines in expected_lines]
     assert response.status_code == 200
     assert response.json() == {
         "repository_url": REPOSITORY_URL,
