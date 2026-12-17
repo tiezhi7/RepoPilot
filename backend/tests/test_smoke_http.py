@@ -72,6 +72,12 @@ EXCEPT_CONTAINER_COMPREHENSION_REQUEST = {
         "try:\n    work()\nexcept* (\n    {\n        kind: kind for kind in kinds\n    }\n):\n    recover()\n"
     )
 }
+EXCEPT_TUPLE_CONTAINER_REQUEST = {
+    "code": (
+        "try:\n    work()\nexcept* (\n    ValueError,\n    [TypeError],\n"
+        "    {\n        kind for kind in kinds\n    },\n):\n    recover()\n"
+    )
+}
 EXCEPT_GENERATOR_EXPRESSION_REQUEST = {
     "code": (
         "try:\n    work()\nexcept* (\n    (\n"
@@ -118,7 +124,7 @@ FINALLY_RETURN_REQUEST = {
 FINALLY_LOOP_CONTROL_REQUEST = {
     "code": "for item in items:\n    try:\n        work(item)\n    finally:\n        continue\n"
 }
-SUCCESS_MESSAGE = "PASS 全部三十九项真实 HTTP 检查"
+SUCCESS_MESSAGE = "PASS 全部四十项真实 HTTP 检查"
 
 
 def mutable_default_response(line: int = 2) -> dict[str, object]:
@@ -210,17 +216,18 @@ def except_fstring_response(lines: tuple[int, ...] = (4,)) -> dict[str, object]:
     }
 
 
-def except_container_response(expression_kind: str = "字面量") -> dict[str, object]:
+def except_container_response(*findings: tuple[int, str]) -> dict[str, object]:
     return {
         "language": "python",
-        "issue_count": 1,
+        "issue_count": len(findings),
         "issues": [
             {
                 "rule_id": "PY_EXCEPT_CONTAINER_LITERAL",
                 "severity": "error",
-                "line": 4,
+                "line": line,
                 "message": f"except 或 except* 不能使用列表、字典或集合{expression_kind}作为异常类型。捕获多个异常类时请使用元组。",
             }
+            for line, expression_kind in findings
         ],
     }
 
@@ -467,9 +474,14 @@ class Scenario:
     except_tuple_fstring_body: object = field(
         default_factory=lambda: except_fstring_response((5, 6))
     )
-    except_container_literal_body: object = field(default_factory=except_container_response)
+    except_container_literal_body: object = field(
+        default_factory=lambda: except_container_response((4, "字面量"))
+    )
     except_container_comprehension_body: object = field(
-        default_factory=lambda: except_container_response("推导式")
+        default_factory=lambda: except_container_response((4, "推导式"))
+    )
+    except_tuple_container_body: object = field(
+        default_factory=lambda: except_container_response((5, "字面量"), (6, "推导式"))
     )
     except_generator_expression_body: object = field(
         default_factory=except_generator_expression_response
@@ -565,6 +577,8 @@ def response_for(scenario: Scenario, method: str, path: str, payload: object) ->
             return 200, scenario.except_container_literal_body
         if payload == EXCEPT_CONTAINER_COMPREHENSION_REQUEST:
             return 200, scenario.except_container_comprehension_body
+        if payload == EXCEPT_TUPLE_CONTAINER_REQUEST:
+            return 200, scenario.except_tuple_container_body
         if payload == EXCEPT_GENERATOR_EXPRESSION_REQUEST:
             return 200, scenario.except_generator_expression_body
         if payload == ASSERT_TUPLE_REQUEST:
@@ -716,7 +730,7 @@ def run_smoke(
 
 
 @pytest.mark.parametrize("extra_route", [False, True], ids=["eight-routes", "allows-future-route"])
-def test_thirty_nine_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
+def test_forty_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
     scenario = Scenario(extra_route=extra_route)
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path)
@@ -741,6 +755,7 @@ def test_thirty_nine_checks_send_expected_requests(tmp_path: Path, extra_route: 
         "异常类型元组含 f-string",
         "异常类型使用容器字面量",
         "异常类型使用容器推导式",
+        "异常类型元组含容器",
         "异常类型使用生成器表达式",
         "断言条件为元组",
         "抛出常量字面量",
@@ -783,6 +798,7 @@ def test_thirty_nine_checks_send_expected_requests(tmp_path: Path, extra_route: 
         ("POST", "/api/v1/reviews", EXCEPT_TUPLE_FSTRING_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_CONTAINER_LITERAL_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_CONTAINER_COMPREHENSION_REQUEST),
+        ("POST", "/api/v1/reviews", EXCEPT_TUPLE_CONTAINER_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_GENERATOR_EXPRESSION_REQUEST),
         ("POST", "/api/v1/reviews", ASSERT_TUPLE_REQUEST),
         ("POST", "/api/v1/reviews", RAISE_LITERAL_REQUEST),
@@ -1080,7 +1096,7 @@ def test_optimized_python_still_checks_batch_path_list(
     assert scenario.requests.count(("GET", "/health", None)) == 1
 
 
-def test_optimized_python_completes_all_thirty_nine_checks(tmp_path: Path) -> None:
+def test_optimized_python_completes_all_forty_checks(tmp_path: Path) -> None:
     scenario = Scenario()
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path, optimized=True)
@@ -1089,7 +1105,7 @@ def test_optimized_python_completes_all_thirty_nine_checks(tmp_path: Path) -> No
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stderr == ""
     assert SUCCESS_MESSAGE in result.stdout
-    assert len(scenario.requests) == 39
+    assert len(scenario.requests) == 40
     assert scenario.requests[-2:] == [
         ("POST", BATCH_REVIEW_PATH, BATCH_REVIEW_REQUEST),
         ("GET", "/health", None),
@@ -1104,6 +1120,7 @@ def test_optimized_python_completes_all_thirty_nine_checks(tmp_path: Path) -> No
     assert ("POST", "/api/v1/reviews", EXCEPT_TUPLE_FSTRING_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", EXCEPT_CONTAINER_LITERAL_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", EXCEPT_CONTAINER_COMPREHENSION_REQUEST) in scenario.requests
+    assert ("POST", "/api/v1/reviews", EXCEPT_TUPLE_CONTAINER_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", EXCEPT_GENERATOR_EXPRESSION_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", ASSERT_TUPLE_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", RAISE_LITERAL_REQUEST) in scenario.requests
@@ -2065,4 +2082,53 @@ def test_optimized_smoke_rejects_wrong_except_tuple_fstring_result(
     assert "PASS 异常类型元组含 f-string" not in result.stdout
     assert SUCCESS_MESSAGE not in result.stdout
     assert scenario.requests[-1] == ("POST", "/api/v1/reviews", EXCEPT_TUPLE_FSTRING_REQUEST)
+    assert scenario.requests.count(("GET", "/health", None)) == 1
+
+
+@pytest.mark.parametrize(
+    ("response_changes", "second_issue_changes", "message"),
+    [
+        pytest.param(except_container_response(), {}, "应恰好包含 2 个问题", id="no-findings"),
+        pytest.param(
+            except_container_response((5, "字面量")), {}, "应恰好包含 2 个问题", id="missing-second"
+        ),
+        pytest.param(
+            except_container_response((5, "字面量"), (6, "推导式"), (6, "推导式")),
+            {},
+            "应恰好包含 2 个问题",
+            id="extra-finding",
+        ),
+        pytest.param({"issue_count": 1}, {}, "数量与列表不一致", id="inconsistent-count"),
+        pytest.param({}, {"rule_id": "PY_EXCEPT_LITERAL"}, "rule_id 不正确", id="wrong-rule"),
+        pytest.param({}, {"severity": "warning"}, "severity 不正确", id="wrong-severity"),
+        pytest.param({}, {"line": 7}, "行号应为 6", id="wrong-second-line"),
+        pytest.param(
+            except_container_response((6, "推导式"), (5, "字面量")),
+            {},
+            "行号应为 5",
+            id="reversed-lines",
+        ),
+    ],
+)
+def test_optimized_smoke_rejects_wrong_except_tuple_container_result(
+    tmp_path: Path,
+    response_changes: dict[str, object],
+    second_issue_changes: dict[str, object],
+    message: str,
+) -> None:
+    scenario = Scenario()
+    body = scenario.except_tuple_container_body
+    assert isinstance(body, dict)
+    if second_issue_changes:
+        body["issues"][1].update(second_issue_changes)
+    body.update(response_changes)
+    with local_server(scenario) as port:
+        result = run_smoke(port, tmp_path, optimized=True)
+
+    assert "-O" in result.args
+    assert result.returncode == 1
+    assert f"异常类型元组含容器 {message}" in result.stderr
+    assert "PASS 异常类型元组含容器" not in result.stdout
+    assert SUCCESS_MESSAGE not in result.stdout
+    assert scenario.requests[-1] == ("POST", "/api/v1/reviews", EXCEPT_TUPLE_CONTAINER_REQUEST)
     assert scenario.requests.count(("GET", "/health", None)) == 1

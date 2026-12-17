@@ -72,11 +72,12 @@ def check_except_boolean_operator(node: ast.AST) -> ReviewIssue | None:
     return None
 
 
-def check_except_type_literals(node: ast.AST) -> list[ReviewIssue]:
-    """识别异常类型本身或其元组最外层元素中的常量和 f-string。"""
+def check_except_type_elements(node: ast.AST) -> list[ReviewIssue]:
+    """检查异常类型本身或异常类型元组的最外层元素。"""
     if not isinstance(node, ast.ExceptHandler):
         return []
 
+    # 按元素顺序一起检查各类表达式，同一行的结果也保留书写顺序。
     exception_type = node.type
     elements = exception_type.elts if isinstance(exception_type, ast.Tuple) else (exception_type,)
     issues: list[ReviewIssue] = []
@@ -99,26 +100,18 @@ def check_except_type_literals(node: ast.AST) -> list[ReviewIssue]:
                     message="except 或 except* 不能使用 f-string 作为异常类型，请使用异常类或异常类元组。",
                 )
             )
+        elif isinstance(element, (ast.List, ast.Dict, ast.Set)):
+            issues.append(_except_container_issue(element, "字面量"))
+        elif isinstance(element, (ast.ListComp, ast.DictComp, ast.SetComp)):
+            issues.append(_except_container_issue(element, "推导式"))
     return issues
 
 
-def check_except_container_literal(node: ast.AST) -> ReviewIssue | None:
-    """识别异常类型位置上的列表、字典和集合字面量及推导式。"""
-    if not isinstance(node, ast.ExceptHandler):
-        return None
-
-    exception_type = node.type
-    if isinstance(exception_type, (ast.List, ast.Dict, ast.Set)):
-        expression_kind = "字面量"
-    elif isinstance(exception_type, (ast.ListComp, ast.DictComp, ast.SetComp)):
-        expression_kind = "推导式"
-    else:
-        return None
-
+def _except_container_issue(element: ast.expr, expression_kind: str) -> ReviewIssue:
     return ReviewIssue(
         rule_id="PY_EXCEPT_CONTAINER_LITERAL",
         severity="error",
-        line=exception_type.lineno,
+        line=element.lineno,
         message=f"except 或 except* 不能使用列表、字典或集合{expression_kind}作为异常类型。捕获多个异常类时请使用元组。",
     )
 
@@ -393,7 +386,6 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         check_bare_except,
         check_broad_except_pass,
         check_except_boolean_operator,
-        check_except_container_literal,
         check_except_generator_expression,
         check_assert_tuple,
         check_raise_literal,
@@ -414,7 +406,7 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
             issue = check(node)
             if issue is not None:
                 issues.append(issue)
-        issues.extend(check_except_type_literals(node))
+        issues.extend(check_except_type_elements(node))
         issues.extend(check_mutable_defaults(node))
         issues.extend(check_duplicate_dict_string_keys(node))
         issues.extend(check_finally_returns(node))

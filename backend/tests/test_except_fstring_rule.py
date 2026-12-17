@@ -79,13 +79,21 @@ def test_distinguishes_constants_and_fstrings_in_one_tuple(handler: str) -> None
         'resolve_exception_type(f"kind: {value}")',
         '(ValueError, resolve_exception_type(f"kind: {value}"))',
         '(ValueError, (TypeError, f"kind: {value}"))',
-        '(ValueError, [f"kind: {value}"])',
     ],
 )
 def test_does_not_descend_into_exception_type_expressions(handler: str, expression: str) -> None:
     code = f"try:\n    work()\n{handler} {expression}:\n    recover()\n"
 
     assert review_python(code) == []
+
+
+@pytest.mark.parametrize("handler", ["except", "except*"])
+def test_reports_only_the_list_containing_a_nested_fstring(handler: str) -> None:
+    code = f'try:\n    work()\n{handler} (ValueError, [f"kind: {{value}}"]):\n    recover()\n'
+
+    assert [(issue.rule_id, issue.line) for issue in review_python(code)] == [
+        ("PY_EXCEPT_CONTAINER_LITERAL", 3)
+    ]
 
 
 def test_excludes_fstrings_outside_the_exception_type() -> None:

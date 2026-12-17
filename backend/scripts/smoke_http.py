@@ -267,6 +267,15 @@ def run(port: int) -> None:
     )
     review(
         port,
+        "异常类型元组含容器",
+        "try:\n    work()\nexcept* (\n    ValueError,\n    [TypeError],\n"
+        "    {\n        kind for kind in kinds\n    },\n):\n    recover()\n",
+        "PY_EXCEPT_CONTAINER_LITERAL",
+        "error",
+        expected_lines=(5, 6),
+    )
+    review(
+        port,
         "异常类型使用生成器表达式",
         "try:\n    work()\nexcept* (\n    (\n"
         "        kind for kind in kinds\n    )\n):\n    recover()\n",
@@ -517,11 +526,11 @@ def run(port: int) -> None:
     print("PASS PR 批量文件路径验证", flush=True)
 
     health(port, "最后健康检查")
-    print("PASS 全部三十九项真实 HTTP 检查", flush=True)
+    print("PASS 全部四十项真实 HTTP 检查", flush=True)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查本机容器端口的三十九项真实 HTTP 行为")
+    parser = argparse.ArgumentParser(description="检查本机容器端口的四十项真实 HTTP 行为")
     parser.add_argument("--port", required=True, type=port_number, help="宿主机端口，1–65535")
     args = parser.parse_args()
     try:
