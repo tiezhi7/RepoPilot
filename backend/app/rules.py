@@ -104,6 +104,15 @@ def check_except_type_elements(node: ast.AST) -> list[ReviewIssue]:
             issues.append(_except_container_issue(element, "字面量"))
         elif isinstance(element, (ast.ListComp, ast.DictComp, ast.SetComp)):
             issues.append(_except_container_issue(element, "推导式"))
+        elif isinstance(element, ast.GeneratorExp):
+            issues.append(
+                ReviewIssue(
+                    rule_id="PY_EXCEPT_GENERATOR_EXPRESSION",
+                    severity="error",
+                    line=element.lineno,
+                    message="except 或 except* 不能使用生成器表达式作为异常类型。捕获多个异常类时请使用元组。",
+                )
+            )
     return issues
 
 
@@ -114,18 +123,6 @@ def _except_container_issue(element: ast.expr, expression_kind: str) -> ReviewIs
         line=element.lineno,
         message=f"except 或 except* 不能使用列表、字典或集合{expression_kind}作为异常类型。捕获多个异常类时请使用元组。",
     )
-
-
-def check_except_generator_expression(node: ast.AST) -> ReviewIssue | None:
-    """识别直接作为异常类型的生成器表达式。"""
-    if isinstance(node, ast.ExceptHandler) and isinstance(node.type, ast.GeneratorExp):
-        return ReviewIssue(
-            rule_id="PY_EXCEPT_GENERATOR_EXPRESSION",
-            severity="error",
-            line=node.type.lineno,
-            message="except 或 except* 不能使用生成器表达式作为异常类型。捕获多个异常类时请使用元组。",
-        )
-    return None
 
 
 def check_assert_tuple(node: ast.AST) -> ReviewIssue | None:
@@ -386,7 +383,6 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         check_bare_except,
         check_broad_except_pass,
         check_except_boolean_operator,
-        check_except_generator_expression,
         check_assert_tuple,
         check_raise_literal,
         check_raise_fstring,

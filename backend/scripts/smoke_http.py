@@ -285,6 +285,15 @@ def run(port: int) -> None:
     )
     review(
         port,
+        "异常类型元组含生成器表达式",
+        "try:\n    work()\nexcept (\n    ValueError,\n    (kind for kind in first),\n"
+        "    (\n        kind for kind in second\n    ),\n):\n    recover()\n",
+        "PY_EXCEPT_GENERATOR_EXPRESSION",
+        "error",
+        expected_lines=(5, 6),
+    )
+    review(
+        port,
         "断言条件为元组",
         'setup()\nassert (\n    ready,\n    "not ready",\n)\n',
         "PY_ASSERT_TUPLE",
@@ -526,11 +535,11 @@ def run(port: int) -> None:
     print("PASS PR 批量文件路径验证", flush=True)
 
     health(port, "最后健康检查")
-    print("PASS 全部四十项真实 HTTP 检查", flush=True)
+    print("PASS 全部四十一项真实 HTTP 检查", flush=True)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查本机容器端口的四十项真实 HTTP 行为")
+    parser = argparse.ArgumentParser(description="检查本机容器端口的四十一项真实 HTTP 行为")
     parser.add_argument("--port", required=True, type=port_number, help="宿主机端口，1–65535")
     args = parser.parse_args()
     try:

@@ -1750,3 +1750,65 @@ def test_except_generator_expression_is_reported_per_pr_file(
         f"/repos/{upstream.source_name}/contents/{path}" for path in FILE_PATHS
     ]
     assert_resources_closed(upstream, clients=1, responses=4)
+
+
+def test_except_tuple_generators_are_reported_per_pr_file(
+    api_client: TestClient,
+    upstream: MockUpstream,
+    review_inputs: list[str],
+) -> None:
+    sources = [
+        (
+            "try:\n"
+            "    work()\n"
+            "except (\n"
+            "    ValueError, (kind for kind in first),\n"
+            "    (\n"
+            "        kind for kind in second\n"
+            "    ),\n"
+            "):\n"
+            "    recover()\n"
+        ),
+        "try:\n    work()\nexcept* ((kind for kind in kinds),):\n    recover()\n",
+        (
+            "try:\n"
+            "    work()\n"
+            "except (ValueError, resolve(k for k in kinds), *(e for e in errors)):\n"
+            "    recover()\n"
+        ),
+    ]
+    upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
+
+    response = api_client.post(API_PATH, json=request_body())
+
+    generator = {
+        "rule_id": "PY_EXCEPT_GENERATOR_EXPRESSION",
+        "severity": "error",
+        "message": "except 或 except* 不能使用生成器表达式作为异常类型。捕获多个异常类时请使用元组。",
+    }
+    expected_issues = [
+        [{**generator, "line": 4}, {**generator, "line": 5}],
+        [{**generator, "line": 3}],
+        [],
+    ]
+    assert response.status_code == 200
+    assert response.json() == {
+        "repository_url": REPOSITORY_URL,
+        "pull_number": 42,
+        "head_repository_url": f"https://github.com/{upstream.source_name}",
+        "head_sha": HEAD_SHA,
+        "files": [
+            {
+                "file_path": path,
+                "review": {"language": "python", "issue_count": len(issues), "issues": issues},
+            }
+            for path, issues in zip(FILE_PATHS, expected_issues, strict=True)
+        ],
+    }
+    assert review_inputs == sources
+    assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
+    assert [request.url.path for request in upstream.requests] == [
+        "/repos/Sample-Owner/Sample-Repo/pulls/42",
+        *(f"/repos/{upstream.source_name}/contents/{path}" for path in FILE_PATHS),
+    ]
+    assert_resources_closed(upstream, clients=1, responses=4)

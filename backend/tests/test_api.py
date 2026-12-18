@@ -1152,3 +1152,56 @@ def test_except_generator_expression_has_exact_api_response(
             }
         ],
     }
+
+
+@pytest.mark.parametrize("handler", ["except", "except*"])
+def test_except_tuple_generators_preserve_mixed_issue_order(
+    client: TestClient, handler: str
+) -> None:
+    code = (
+        "try:\n"
+        "    work()\n"
+        f"{handler} (\n"
+        "    ValueError,\n"
+        '    None, (a for a in first), f"kind", [(b for b in second)],\n'
+        "    (\n"
+        "        c for c in third\n"
+        "    ),\n"
+        ") as caught:\n"
+        "    recover(caught)\n"
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    generator = {
+        "rule_id": "PY_EXCEPT_GENERATOR_EXPRESSION",
+        "severity": "error",
+        "message": "except 或 except* 不能使用生成器表达式作为异常类型。捕获多个异常类时请使用元组。",
+    }
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 5,
+        "issues": [
+            {
+                "rule_id": "PY_EXCEPT_LITERAL",
+                "severity": "error",
+                "line": 5,
+                "message": "except 或 except* 需要异常类或异常类元组，不能直接使用常量字面量。",
+            },
+            {**generator, "line": 5},
+            {
+                "rule_id": "PY_EXCEPT_FSTRING",
+                "severity": "error",
+                "line": 5,
+                "message": "except 或 except* 不能使用 f-string 作为异常类型，请使用异常类或异常类元组。",
+            },
+            {
+                "rule_id": "PY_EXCEPT_CONTAINER_LITERAL",
+                "severity": "error",
+                "line": 5,
+                "message": "except 或 except* 不能使用列表、字典或集合字面量作为异常类型。捕获多个异常类时请使用元组。",
+            },
+            {**generator, "line": 6},
+        ],
+    }
