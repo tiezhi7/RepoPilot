@@ -60,16 +60,22 @@ def check_broad_except_pass(node: ast.AST) -> ReviewIssue | None:
     )
 
 
-def check_except_boolean_operator(node: ast.AST) -> ReviewIssue | None:
-    """识别 except 或 except* 类型位置最外层的 and / or 表达式。"""
-    if isinstance(node, ast.ExceptHandler) and isinstance(node.type, ast.BoolOp):
-        return ReviewIssue(
-            rule_id="PY_EXCEPT_BOOLEAN_OPERATOR",
-            severity="warning",
-            line=node.lineno,
-            message="异常类型中的布尔表达式会先求值。若要捕获多个异常类型，请使用元组。",
+def _except_boolean_issue(handler: ast.ExceptHandler, expression: ast.BoolOp) -> ReviewIssue:
+    """直接写法保留原来的处理器行号，元组中的每个表达式单独定位。"""
+    if isinstance(handler.type, ast.Tuple):
+        line = expression.lineno
+        message = (
+            "异常类型元组中的布尔表达式只会返回其中一个值。若要捕获多个异常类型，请用逗号分隔。"
         )
-    return None
+    else:
+        line = handler.lineno
+        message = "异常类型中的布尔表达式会先求值。若要捕获多个异常类型，请使用元组。"
+    return ReviewIssue(
+        rule_id="PY_EXCEPT_BOOLEAN_OPERATOR",
+        severity="warning",
+        line=line,
+        message=message,
+    )
 
 
 def check_except_type_elements(node: ast.AST) -> list[ReviewIssue]:
@@ -82,7 +88,9 @@ def check_except_type_elements(node: ast.AST) -> list[ReviewIssue]:
     elements = exception_type.elts if isinstance(exception_type, ast.Tuple) else (exception_type,)
     issues: list[ReviewIssue] = []
     for element in elements:
-        if isinstance(element, ast.Constant):
+        if isinstance(element, ast.BoolOp):
+            issues.append(_except_boolean_issue(node, element))
+        elif isinstance(element, ast.Constant):
             issues.append(
                 ReviewIssue(
                     rule_id="PY_EXCEPT_LITERAL",
@@ -382,7 +390,6 @@ def collect_issues(tree: ast.AST) -> list[ReviewIssue]:
         check_print,
         check_bare_except,
         check_broad_except_pass,
-        check_except_boolean_operator,
         check_assert_tuple,
         check_raise_literal,
         check_raise_fstring,

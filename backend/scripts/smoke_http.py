@@ -218,6 +218,15 @@ def run(port: int) -> None:
     )
     review(
         port,
+        "异常类型元组含布尔表达式",
+        "try:\n    work()\nexcept* (\n    ValueError,\n    TypeError or KeyError,\n"
+        "    (\n        AttributeError\n        and OSError\n    ),\n):\n    recover()\n",
+        "PY_EXCEPT_BOOLEAN_OPERATOR",
+        "warning",
+        expected_lines=(5, 7),
+    )
+    review(
+        port,
         "异常类型为常量字面量",
         "try:\n    work()\nexcept* (\n    None\n):\n    recover()\n",
         "PY_EXCEPT_LITERAL",
@@ -535,11 +544,11 @@ def run(port: int) -> None:
     print("PASS PR 批量文件路径验证", flush=True)
 
     health(port, "最后健康检查")
-    print("PASS 全部四十一项真实 HTTP 检查", flush=True)
+    print("PASS 全部四十二项真实 HTTP 检查", flush=True)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查本机容器端口的四十一项真实 HTTP 行为")
+    parser = argparse.ArgumentParser(description="检查本机容器端口的四十二项真实 HTTP 行为")
     parser.add_argument("--port", required=True, type=port_number, help="宿主机端口，1–65535")
     args = parser.parse_args()
     try:

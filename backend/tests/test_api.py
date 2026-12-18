@@ -1205,3 +1205,55 @@ def test_except_tuple_generators_preserve_mixed_issue_order(
             {**generator, "line": 6},
         ],
     }
+
+
+@pytest.mark.parametrize("handler", ["except", "except*"])
+def test_except_tuple_boolean_operators_preserve_mixed_issue_order(
+    client: TestClient, handler: str
+) -> None:
+    code = (
+        "try:\n"
+        "    work()\n"
+        f"{handler} (\n"
+        "    ValueError or TypeError, None, KeyError and (OSError or LookupError),\n"
+        "    (\n"
+        "        FirstError\n"
+        "        or SecondError\n"
+        "    ),\n"
+        ") as caught:\n"
+        "    recover(caught)\n"
+        f"{handler} (\n"
+        "    FallbackError or LastError\n"
+        "):\n"
+        "    recover()\n"
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    tuple_warning = {
+        "rule_id": "PY_EXCEPT_BOOLEAN_OPERATOR",
+        "severity": "warning",
+        "message": "异常类型元组中的布尔表达式只会返回其中一个值。若要捕获多个异常类型，请用逗号分隔。",
+    }
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 5,
+        "issues": [
+            {**tuple_warning, "line": 4},
+            {
+                "rule_id": "PY_EXCEPT_LITERAL",
+                "severity": "error",
+                "line": 4,
+                "message": "except 或 except* 需要异常类或异常类元组，不能直接使用常量字面量。",
+            },
+            {**tuple_warning, "line": 4},
+            {**tuple_warning, "line": 6},
+            {
+                "rule_id": "PY_EXCEPT_BOOLEAN_OPERATOR",
+                "severity": "warning",
+                "line": 11,
+                "message": "异常类型中的布尔表达式会先求值。若要捕获多个异常类型，请使用元组。",
+            },
+        ],
+    }
