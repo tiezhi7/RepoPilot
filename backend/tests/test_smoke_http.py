@@ -61,6 +61,12 @@ EXCEPT_LITERAL_REQUEST = {"code": "try:\n    work()\nexcept* (\n    None\n):\n  
 EXCEPT_TUPLE_LITERAL_REQUEST = {
     "code": 'try:\n    work()\nexcept (\n    ValueError,\n    None,\n    "error",\n):\n    recover()\n'
 }
+EXCEPT_SIGNED_NUMBER_REQUEST = {
+    "code": (
+        "try:\n    work()\nexcept -1:\n    recover(+4)\n"
+        "try:\n    work()\nexcept* (\n    ValueError, +2,\n    -\n    3j,\n):\n    recover()\n"
+    )
+}
 EXCEPT_FSTRING_REQUEST = {
     "code": 'try:\n    work()\nexcept* (\n    f"kind: {value}"\n):\n    recover()\n'
 }
@@ -136,7 +142,7 @@ FINALLY_RETURN_REQUEST = {
 FINALLY_LOOP_CONTROL_REQUEST = {
     "code": "for item in items:\n    try:\n        work(item)\n    finally:\n        continue\n"
 }
-SUCCESS_MESSAGE = "PASS 全部四十二项真实 HTTP 检查"
+SUCCESS_MESSAGE = "PASS 全部四十三项真实 HTTP 检查"
 
 
 def mutable_default_response(line: int = 2) -> dict[str, object]:
@@ -197,22 +203,7 @@ def except_tuple_boolean_response(lines: tuple[int, ...] = (5, 7)) -> dict[str, 
     }
 
 
-def except_literal_response() -> dict[str, object]:
-    return {
-        "language": "python",
-        "issue_count": 1,
-        "issues": [
-            {
-                "rule_id": "PY_EXCEPT_LITERAL",
-                "severity": "error",
-                "line": 4,
-                "message": "except 或 except* 需要异常类或异常类元组，不能直接使用常量字面量。",
-            }
-        ],
-    }
-
-
-def except_tuple_literal_response() -> dict[str, object]:
+def except_literal_response(lines: tuple[int, ...] = (4,)) -> dict[str, object]:
     issue = {
         "rule_id": "PY_EXCEPT_LITERAL",
         "severity": "error",
@@ -220,8 +211,8 @@ def except_tuple_literal_response() -> dict[str, object]:
     }
     return {
         "language": "python",
-        "issue_count": 2,
-        "issues": [{**issue, "line": 5}, {**issue, "line": 6}],
+        "issue_count": len(lines),
+        "issues": [{**issue, "line": line} for line in lines],
     }
 
 
@@ -496,7 +487,12 @@ class Scenario:
     except_boolean_operator_body: object = field(default_factory=except_boolean_operator_response)
     except_tuple_boolean_body: object = field(default_factory=except_tuple_boolean_response)
     except_literal_body: object = field(default_factory=except_literal_response)
-    except_tuple_literal_body: object = field(default_factory=except_tuple_literal_response)
+    except_tuple_literal_body: object = field(
+        default_factory=lambda: except_literal_response((5, 6))
+    )
+    except_signed_number_body: object = field(
+        default_factory=lambda: except_literal_response((3, 8, 9))
+    )
     except_fstring_body: object = field(default_factory=except_fstring_response)
     except_tuple_fstring_body: object = field(
         default_factory=lambda: except_fstring_response((5, 6))
@@ -601,6 +597,8 @@ def response_for(scenario: Scenario, method: str, path: str, payload: object) ->
             return 200, scenario.except_literal_body
         if payload == EXCEPT_TUPLE_LITERAL_REQUEST:
             return 200, scenario.except_tuple_literal_body
+        if payload == EXCEPT_SIGNED_NUMBER_REQUEST:
+            return 200, scenario.except_signed_number_body
         if payload == EXCEPT_FSTRING_REQUEST:
             return 200, scenario.except_fstring_body
         if payload == EXCEPT_TUPLE_FSTRING_REQUEST:
@@ -764,7 +762,7 @@ def run_smoke(
 
 
 @pytest.mark.parametrize("extra_route", [False, True], ids=["eight-routes", "allows-future-route"])
-def test_forty_two_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
+def test_forty_three_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
     scenario = Scenario(extra_route=extra_route)
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path)
@@ -786,6 +784,7 @@ def test_forty_two_checks_send_expected_requests(tmp_path: Path, extra_route: bo
         "异常类型元组含布尔表达式",
         "异常类型为常量字面量",
         "异常类型元组含常量字面量",
+        "异常类型中的带符号数字",
         "异常类型为 f-string",
         "异常类型元组含 f-string",
         "异常类型使用容器字面量",
@@ -831,6 +830,7 @@ def test_forty_two_checks_send_expected_requests(tmp_path: Path, extra_route: bo
         ("POST", "/api/v1/reviews", EXCEPT_TUPLE_BOOLEAN_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_LITERAL_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_TUPLE_LITERAL_REQUEST),
+        ("POST", "/api/v1/reviews", EXCEPT_SIGNED_NUMBER_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_FSTRING_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_TUPLE_FSTRING_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_CONTAINER_LITERAL_REQUEST),
@@ -1134,7 +1134,7 @@ def test_optimized_python_still_checks_batch_path_list(
     assert scenario.requests.count(("GET", "/health", None)) == 1
 
 
-def test_optimized_python_completes_all_forty_two_checks(tmp_path: Path) -> None:
+def test_optimized_python_completes_all_forty_three_checks(tmp_path: Path) -> None:
     scenario = Scenario()
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path, optimized=True)
@@ -1143,7 +1143,7 @@ def test_optimized_python_completes_all_forty_two_checks(tmp_path: Path) -> None
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stderr == ""
     assert SUCCESS_MESSAGE in result.stdout
-    assert len(scenario.requests) == 42
+    assert len(scenario.requests) == 43
     assert scenario.requests[-2:] == [
         ("POST", BATCH_REVIEW_PATH, BATCH_REVIEW_REQUEST),
         ("GET", "/health", None),
@@ -1155,6 +1155,7 @@ def test_optimized_python_completes_all_forty_two_checks(tmp_path: Path) -> None
     assert ("POST", "/api/v1/reviews", EXCEPT_TUPLE_BOOLEAN_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", EXCEPT_LITERAL_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", EXCEPT_TUPLE_LITERAL_REQUEST) in scenario.requests
+    assert ("POST", "/api/v1/reviews", EXCEPT_SIGNED_NUMBER_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", EXCEPT_FSTRING_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", EXCEPT_TUPLE_FSTRING_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", EXCEPT_CONTAINER_LITERAL_REQUEST) in scenario.requests
@@ -1859,12 +1860,10 @@ def test_optimized_smoke_rejects_wrong_except_tuple_literal_result(
     last_issue_changes: dict[str, object],
     message: str,
 ) -> None:
-    body = except_tuple_literal_response()
-    original_issues = body["issues"]
-    assert isinstance(original_issues, list) and isinstance(original_issues[0], dict)
-    issues = [{**original_issues[0], "line": line} for line in lines]
+    body = except_literal_response(lines)
+    issues = body["issues"]
+    assert isinstance(issues, list) and isinstance(issues[-1], dict)
     issues[-1].update(last_issue_changes)
-    body.update(issue_count=len(issues), issues=issues)
     scenario = Scenario(except_tuple_literal_body=body)
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path, optimized=True)
@@ -1874,6 +1873,48 @@ def test_optimized_smoke_rejects_wrong_except_tuple_literal_result(
     assert f"异常类型元组含常量字面量 {message}" in result.stderr
     assert SUCCESS_MESSAGE not in result.stdout
     assert scenario.requests[-1] == ("POST", "/api/v1/reviews", EXCEPT_TUPLE_LITERAL_REQUEST)
+    assert scenario.requests.count(("GET", "/health", None)) == 1
+
+
+@pytest.mark.parametrize(
+    ("lines", "count", "last_issue_changes", "message"),
+    [
+        pytest.param((), 0, {}, "应恰好包含 3 个问题", id="no-findings"),
+        pytest.param((8, 9), 2, {}, "应恰好包含 3 个问题", id="missing-direct"),
+        pytest.param((3, 9), 2, {}, "应恰好包含 3 个问题", id="missing-positive"),
+        pytest.param((3, 8), 2, {}, "应恰好包含 3 个问题", id="missing-negative"),
+        pytest.param((3, 4, 8, 9), 4, {}, "应恰好包含 3 个问题", id="call-argument"),
+        pytest.param((3, 8, 9), 2, {}, "数量与列表不一致", id="inconsistent-count"),
+        pytest.param((3, 8, 9), 3, {"rule_id": "PY_RAISE_LITERAL"}, "rule_id 不正确", id="rule"),
+        pytest.param((3, 8, 9), 3, {"severity": "warning"}, "severity 不正确", id="severity"),
+        pytest.param((3, 7, 9), 3, {}, "行号应为 8", id="handler-line"),
+        pytest.param((3, 8, 10), 3, {}, "行号应为 9", id="operand-line"),
+        pytest.param((8, 3, 9), 3, {}, "行号应为 3", id="wrong-order"),
+    ],
+)
+def test_optimized_smoke_rejects_wrong_except_signed_number_result(
+    tmp_path: Path,
+    lines: tuple[int, ...],
+    count: int,
+    last_issue_changes: dict[str, object],
+    message: str,
+) -> None:
+    body = except_literal_response(lines)
+    body["issue_count"] = count
+    if last_issue_changes:
+        issues = body["issues"]
+        assert isinstance(issues, list) and isinstance(issues[-1], dict)
+        issues[-1].update(last_issue_changes)
+    scenario = Scenario(except_signed_number_body=body)
+    with local_server(scenario) as port:
+        result = run_smoke(port, tmp_path, optimized=True)
+
+    assert "-O" in result.args
+    assert result.returncode == 1
+    assert f"异常类型中的带符号数字 {message}" in result.stderr
+    assert "PASS 异常类型中的带符号数字" not in result.stdout
+    assert SUCCESS_MESSAGE not in result.stdout
+    assert scenario.requests[-1] == ("POST", "/api/v1/reviews", EXCEPT_SIGNED_NUMBER_REQUEST)
     assert scenario.requests.count(("GET", "/health", None)) == 1
 
 

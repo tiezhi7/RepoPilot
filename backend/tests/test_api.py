@@ -1257,3 +1257,46 @@ def test_except_tuple_boolean_operators_preserve_mixed_issue_order(
             },
         ],
     }
+
+
+@pytest.mark.parametrize("handler", ["except", "except*"])
+def test_signed_except_numbers_preserve_sign_line_and_issue_order(
+    client: TestClient, handler: str
+) -> None:
+    code = (
+        "try:\n"
+        "    work()\n"
+        f"{handler} -1:\n"
+        "    recover()\n"
+        f"{handler} (\n"
+        "    ValueError, +2, KeyError or OSError, -3j,\n"
+        "    -\n"
+        "    1.5,\n"
+        ") as caught:\n"
+        "    recover(caught)\n"
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    literal = {
+        "rule_id": "PY_EXCEPT_LITERAL",
+        "severity": "error",
+        "message": "except 或 except* 需要异常类或异常类元组，不能直接使用常量字面量。",
+    }
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 5,
+        "issues": [
+            {**literal, "line": 3},
+            {**literal, "line": 6},
+            {
+                "rule_id": "PY_EXCEPT_BOOLEAN_OPERATOR",
+                "severity": "warning",
+                "line": 6,
+                "message": "异常类型元组中的布尔表达式只会返回其中一个值。若要捕获多个异常类型，请用逗号分隔。",
+            },
+            {**literal, "line": 6},
+            {**literal, "line": 7},
+        ],
+    }

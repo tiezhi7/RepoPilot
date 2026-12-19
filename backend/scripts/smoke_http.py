@@ -241,6 +241,16 @@ def run(port: int) -> None:
         "error",
         expected_lines=(5, 6),
     )
+    # recover(+4) 的参数不属于异常类型，跨行的 -3j 定位到负号。
+    review(
+        port,
+        "异常类型中的带符号数字",
+        "try:\n    work()\nexcept -1:\n    recover(+4)\n"
+        "try:\n    work()\nexcept* (\n    ValueError, +2,\n    -\n    3j,\n):\n    recover()\n",
+        "PY_EXCEPT_LITERAL",
+        "error",
+        expected_lines=(3, 8, 9),
+    )
     review(
         port,
         "异常类型为 f-string",
@@ -544,11 +554,11 @@ def run(port: int) -> None:
     print("PASS PR 批量文件路径验证", flush=True)
 
     health(port, "最后健康检查")
-    print("PASS 全部四十二项真实 HTTP 检查", flush=True)
+    print("PASS 全部四十三项真实 HTTP 检查", flush=True)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查本机容器端口的四十二项真实 HTTP 行为")
+    parser = argparse.ArgumentParser(description="检查本机容器端口的四十三项真实 HTTP 行为")
     parser.add_argument("--port", required=True, type=port_number, help="宿主机端口，1–65535")
     args = parser.parse_args()
     try:

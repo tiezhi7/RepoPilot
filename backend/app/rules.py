@@ -78,9 +78,19 @@ def _except_boolean_issue(handler: ast.ExceptHandler, expression: ast.BoolOp) ->
     )
 
 
+def _is_signed_number_literal(node: ast.AST) -> bool:
+    """只匹配单层正负号作用于数字常量的写法，用精确类型排除布尔值。"""
+    return (
+        isinstance(node, ast.UnaryOp)
+        and isinstance(node.op, (ast.UAdd, ast.USub))
+        and isinstance(node.operand, ast.Constant)
+        and type(node.operand.value) in (int, float, complex)
+    )
+
+
 def check_except_type_elements(node: ast.AST) -> list[ReviewIssue]:
     """检查异常类型本身或异常类型元组的最外层元素。"""
-    if not isinstance(node, ast.ExceptHandler):
+    if not isinstance(node, ast.ExceptHandler) or node.type is None:
         return []
 
     # 按元素顺序一起检查各类表达式，同一行的结果也保留书写顺序。
@@ -90,7 +100,7 @@ def check_except_type_elements(node: ast.AST) -> list[ReviewIssue]:
     for element in elements:
         if isinstance(element, ast.BoolOp):
             issues.append(_except_boolean_issue(node, element))
-        elif isinstance(element, ast.Constant):
+        elif isinstance(element, ast.Constant) or _is_signed_number_literal(element):
             issues.append(
                 ReviewIssue(
                     rule_id="PY_EXCEPT_LITERAL",
@@ -273,12 +283,7 @@ def _is_identity_literal(node: ast.AST) -> bool:
     if isinstance(node, ast.Constant):
         # 精确类型排除 bool；None 和省略号也不作为触发端。
         return type(node.value) in (str, bytes, int, float, complex)
-    return (
-        isinstance(node, ast.UnaryOp)
-        and isinstance(node.op, (ast.UAdd, ast.USub))
-        and isinstance(node.operand, ast.Constant)
-        and type(node.operand.value) in (int, float, complex)
-    )
+    return _is_signed_number_literal(node)
 
 
 def check_literal_identity(node: ast.AST) -> ReviewIssue | None:
