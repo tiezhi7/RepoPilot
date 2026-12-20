@@ -1143,6 +1143,53 @@ def test_raise_literal_is_reported_per_file_in_batch_review(
     assert_resources_closed(upstream, clients=1, responses=4)
 
 
+def test_signed_raise_numbers_are_reported_per_pr_file(
+    api_client: TestClient,
+    upstream: MockUpstream,
+    review_inputs: list[str],
+) -> None:
+    sources = [
+        "raise -1\n",
+        "def fail():\n    raise (\n        +\n        2.5\n    ) from None\nraise -3j\n",
+        "raise ValueError(-1) from None\nraise -number\n",
+    ]
+    upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
+
+    response = api_client.post(API_PATH, json=request_body())
+
+    literal = {
+        "rule_id": "PY_RAISE_LITERAL",
+        "severity": "error",
+        "message": 'raise 不能抛出常量字面量，请使用异常类或异常实例，例如 ValueError("错误说明")。',
+    }
+    expected_issues = [
+        [{**literal, "line": 1}],
+        [{**literal, "line": 2}, {**literal, "line": 6}],
+        [],
+    ]
+    assert response.status_code == 200
+    assert response.json() == {
+        "repository_url": REPOSITORY_URL,
+        "pull_number": 42,
+        "head_repository_url": f"https://github.com/{upstream.source_name}",
+        "head_sha": HEAD_SHA,
+        "files": [
+            {
+                "file_path": path,
+                "review": {"language": "python", "issue_count": len(issues), "issues": issues},
+            }
+            for path, issues in zip(FILE_PATHS, expected_issues, strict=True)
+        ],
+    }
+    assert review_inputs == sources
+    assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
+    assert [request.url.path for request in upstream.requests] == [
+        "/repos/Sample-Owner/Sample-Repo/pulls/42",
+        *(f"/repos/{upstream.source_name}/contents/{path}" for path in FILE_PATHS),
+    ]
+    assert_resources_closed(upstream, clients=1, responses=4)
+
+
 @pytest.mark.parametrize(
     ("sources", "message"),
     [

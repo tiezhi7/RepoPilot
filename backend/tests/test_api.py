@@ -661,6 +661,43 @@ def test_raise_literal_has_exact_api_response(client: TestClient) -> None:
     }
 
 
+def test_signed_raise_numbers_preserve_raise_line_and_issue_order(client: TestClient) -> None:
+    code = (
+        "def fail():\n"
+        "    raise (\n"
+        "        -\n"
+        "        3j\n"
+        "    ) from None\n"
+        "raise -1\n"
+        'raise +2.5 from "cause"\n'
+        "raise ValueError(-1)\n"
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    literal = {
+        "rule_id": "PY_RAISE_LITERAL",
+        "severity": "error",
+        "message": 'raise 不能抛出常量字面量，请使用异常类或异常实例，例如 ValueError("错误说明")。',
+    }
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 4,
+        "issues": [
+            {**literal, "line": 2},
+            {**literal, "line": 6},
+            {**literal, "line": 7},
+            {
+                "rule_id": "PY_RAISE_CAUSE_LITERAL",
+                "severity": "error",
+                "line": 7,
+                "message": "raise from 的异常原因必须是异常类、异常实例或 None，不能使用其他常量字面量。",
+            },
+        ],
+    }
+
+
 def test_raise_container_literal_has_exact_api_response(client: TestClient) -> None:
     code = 'prepare()\nraise (\n    [ValueError("bad input")]\n) from None\n'
 

@@ -159,8 +159,10 @@ def check_assert_tuple(node: ast.AST) -> ReviewIssue | None:
 
 
 def check_raise_literal(node: ast.AST) -> ReviewIssue | None:
-    """识别 raise 直接抛出的常量字面量。"""
-    if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Constant):
+    """识别直接抛出的常量或带符号数字，统一定位到 raise 所在行。"""
+    if not isinstance(node, ast.Raise) or node.exc is None:
+        return None
+    if isinstance(node.exc, ast.Constant) or _is_signed_number_literal(node.exc):
         return ReviewIssue(
             rule_id="PY_RAISE_LITERAL",
             severity="error",

@@ -327,6 +327,16 @@ def run(port: int) -> None:
         "error",
         expected_lines=(2,),
     )
+    # 跨行的 -3j 定位到 raise 所在行，ValueError(-1) 的参数不应触发规则。
+    review(
+        port,
+        "抛出带符号数字",
+        "def fail():\n    raise (\n        -\n        3j\n    ) from None\n"
+        "raise -1\nraise +2.5\nraise ValueError(-1)\n",
+        "PY_RAISE_LITERAL",
+        "error",
+        expected_lines=(2, 6, 7),
+    )
     review(
         port,
         "抛出 f-string",
@@ -554,11 +564,11 @@ def run(port: int) -> None:
     print("PASS PR 批量文件路径验证", flush=True)
 
     health(port, "最后健康检查")
-    print("PASS 全部四十三项真实 HTTP 检查", flush=True)
+    print("PASS 全部四十四项真实 HTTP 检查", flush=True)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查本机容器端口的四十三项真实 HTTP 行为")
+    parser = argparse.ArgumentParser(description="检查本机容器端口的四十四项真实 HTTP 行为")
     parser.add_argument("--port", required=True, type=port_number, help="宿主机端口，1–65535")
     args = parser.parse_args()
     try:
