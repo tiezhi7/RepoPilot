@@ -799,6 +799,44 @@ def test_raise_cause_literal_has_exact_api_response(client: TestClient) -> None:
     }
 
 
+def test_signed_raise_causes_preserve_sign_line_and_issue_order(client: TestClient) -> None:
+    code = (
+        "def fail():\n"
+        "    raise ValueError() from (\n"
+        "        -\n"
+        "        3j\n"
+        "    )\n"
+        "raise ValueError() from -1\n"
+        "raise -2 from +2.5\n"
+        "raise ValueError(-1) from None\n"
+        "raise RuntimeError() from LookupError(-1)\n"
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    cause_error = {
+        "rule_id": "PY_RAISE_CAUSE_LITERAL",
+        "severity": "error",
+        "message": "raise from 的异常原因必须是异常类、异常实例或 None，不能使用其他常量字面量。",
+    }
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 4,
+        "issues": [
+            {**cause_error, "line": 3},
+            {**cause_error, "line": 6},
+            {
+                "rule_id": "PY_RAISE_LITERAL",
+                "severity": "error",
+                "line": 7,
+                "message": 'raise 不能抛出常量字面量，请使用异常类或异常实例，例如 ValueError("错误说明")。',
+            },
+            {**cause_error, "line": 7},
+        ],
+    }
+
+
 def test_raise_cause_container_literal_has_exact_api_response(client: TestClient) -> None:
     code = 'prepare()\nraise ValueError() from (\n    {"cause": LookupError()}\n)\n'
 

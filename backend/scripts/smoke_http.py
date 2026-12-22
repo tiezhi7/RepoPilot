@@ -377,6 +377,18 @@ def run(port: int) -> None:
         "error",
         expected_lines=(3,),
     )
+    # from 后跨行的 -3j 定位到负号。None、调用参数和带符号变量都不应触发规则。
+    review(
+        port,
+        "异常原因为带符号数字",
+        "def fail():\n    raise ValueError() from (\n        -\n        3j\n    )\n"
+        "raise ValueError() from -1\nraise RuntimeError() from +2.5\n"
+        "raise ValueError() from None\nraise RuntimeError() from LookupError(-1)\n"
+        "raise ValueError() from -number\n",
+        "PY_RAISE_CAUSE_LITERAL",
+        "error",
+        expected_lines=(3, 6, 7),
+    )
     review(
         port,
         "异常原因为 f-string",
@@ -564,11 +576,11 @@ def run(port: int) -> None:
     print("PASS PR 批量文件路径验证", flush=True)
 
     health(port, "最后健康检查")
-    print("PASS 全部四十四项真实 HTTP 检查", flush=True)
+    print("PASS 全部四十五项真实 HTTP 检查", flush=True)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查本机容器端口的四十四项真实 HTTP 行为")
+    parser = argparse.ArgumentParser(description="检查本机容器端口的四十五项真实 HTTP 行为")
     parser.add_argument("--port", required=True, type=port_number, help="宿主机端口，1–65535")
     args = parser.parse_args()
     try:

@@ -218,16 +218,17 @@ def check_raise_generator_expression(node: ast.AST) -> ReviewIssue | None:
 
 
 def check_raise_cause_literal(node: ast.AST) -> ReviewIssue | None:
-    """识别 raise from 后除 None 外的直接常量。"""
-    if (
-        isinstance(node, ast.Raise)
-        and isinstance(node.cause, ast.Constant)
-        and node.cause.value is not None
-    ):
+    """识别 from 后除 None 外的直接常量或带符号数字，定位到原因的起始行。"""
+    if not isinstance(node, ast.Raise) or node.cause is None:
+        return None
+
+    cause = node.cause
+    invalid_constant = isinstance(cause, ast.Constant) and cause.value is not None
+    if invalid_constant or _is_signed_number_literal(cause):
         return ReviewIssue(
             rule_id="PY_RAISE_CAUSE_LITERAL",
             severity="error",
-            line=node.cause.lineno,
+            line=cause.lineno,
             message="raise from 的异常原因必须是异常类、异常实例或 None，不能使用其他常量字面量。",
         )
     return None

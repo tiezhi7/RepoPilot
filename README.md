@@ -76,6 +76,8 @@ Day 10 已实现 PR 请求/响应模型、受限客户端、同步路由及离�
 
 **Day 44 扩展 `PY_RAISE_LITERAL`。** `raise -1`、`raise +2.5` 和 `raise -3j` 现在会在 `raise` 所在行报告错误。`raise ValueError(-1)` 中的数字只是异常的参数，不会触发这条规则。规则编号仍有 24 种，业务路由仍有 8 个。提交前，Windows 和 Debian 各通过 3359 项测试，本机容器通过 44 项真实 HTTP 检查。[功能提交 `74f42bef912d218d707b22652b311e90a99108d4`](https://github.com/tiezhi7/RepoPilot/commit/74f42bef912d218d707b22652b311e90a99108d4) 已推送，[Backend CI #81](https://github.com/tiezhi7/RepoPilot/actions/runs/50642295384) 的两个任务均通过。
 
+**Day 45 扩展 `PY_RAISE_CAUSE_LITERAL`。** 审查器现在能识别 `raise ValueError() from -1` 这类把带符号数字用作异常原因的写法。规则编号仍有 24 种，业务路由仍有 8 个。Windows 和 Debian 各通过 3391 项测试，本机容器通过 45 项真实 HTTP 检查。Day 45 改动尚未提交或推送，远程 CI 待验证。
+
 本页按各次验收的提交和环境记录结果。Day 10 第八批当时只更新文档，其整理的修复前本地验收基于 `27d0bdc4842c37a2bf735ad629ca77016667ff89` 加当时八项未提交改动，该旧 HEAD 本身不包含 Day 10 功能。Day 4—Day 9 的历史提交绑定、数字、失败和警告分别保留。有效 PR 的真实上游请求另见下文最小实网验收记录。
 
 ## 已实现功能
@@ -403,6 +405,12 @@ Day 10 已实现 PR 请求/响应模型、受限客户端、同步路由及离�
 - 抛出的值和 `from` 后的异常原因分开检查。`raise +2 from "cause"` 会先报告数字错误，再报告异常原因错误。`from None` 合法。
 - 新增的第 23 项 HTTP 检查要求恰好三条错误，行号依次为 2、6、7。原有 43 项检查的相对顺序和断言保持不变。本机容器和 CI #81 均通过全部 44 项检查。
 
+### Day 45 · 异常原因中的带符号数字与四十五项冒烟
+
+- `PY_RAISE_CAUSE_LITERAL` 也检查 `from` 后带一个正号或负号的整数、浮点数和虚数。符号和数字分行时，错误定位到符号所在行。
+- `raise -2 from +2.5` 会依次报告 `PY_RAISE_LITERAL` 和 `PY_RAISE_CAUSE_LITERAL`。合法的 `from None` 和 `from LookupError(-1)` 不触发异常原因常量规则。
+- 新增的第 29 项 HTTP 检查同时验证三处错误和三处不应命中的写法。原有 44 项检查的相对顺序和断言保持不变。
+
 以上为已有功能、配置与已完成的验收。后面的“下一阶段计划”尚未实施。
 
 ## 项目结构
@@ -495,9 +503,9 @@ RepoPilot/
 - `backend/app/schemas.py`：请求和响应模型、仓库 URL、相对 Python 文件路径、严格 PR 编号、文件列表页码和批量路径列表验证；PR 文件审查响应记录来源仓库、提交 SHA 及嵌套审查结果。
 - `backend/app/github_client.py`：GitHub 同步 HTTP 客户端、元数据七字段映射、受限文件读取与解码、受限 PR 概览及十四字段映射、单页 PR 文件元数据读取、按 PR 头提交读取单文件或 1–3 个批量文件、客户端异常和连接生命周期管理。
 - `backend/app/reviewer.py`：解析源码、处理解析异常、调用规则收集器，并对结果排序。
-- `backend/app/rules.py` 在一次 AST 遍历中收集问题。`check_except_type_elements` 按书写顺序检查异常类型中的布尔表达式、常量、带符号数字、f-string、容器和生成器表达式。异常类型检查、直接抛出常量检查和字面量身份比较共用 `_is_signed_number_literal` 判断带符号数字。`reviewer.py` 在解析阶段处理语法错误。
-- `backend/scripts/smoke_http.py` 仅用标准库从宿主机访问回环地址，等待服务就绪并检查 44 项 HTTP 行为，覆盖八个业务路由的 OpenAPI 定义、源码审查和四种非法 PR 输入。显式检查在 `python -O` 下仍会运行。
-- `backend/tests/test_api.py` 的 96 项用例核对源码审查接口、24 种规则编号、输入边界和源码不执行，并检查同一行的多条问题是否按预期顺序完整返回。
+- `backend/app/rules.py` 在一次 AST 遍历中收集问题。`check_except_type_elements` 按书写顺序检查异常类型中的布尔表达式、常量、带符号数字、f-string、容器和生成器表达式。异常类型、直接抛出的值、异常原因和字面量身份比较共用 `_is_signed_number_literal` 判断带符号数字。`reviewer.py` 在解析阶段处理语法错误。
+- `backend/scripts/smoke_http.py` 仅用标准库从宿主机访问回环地址，等待服务就绪并检查 45 项 HTTP 行为，覆盖八个业务路由的 OpenAPI 定义、源码审查和四种非法 PR 输入。显式检查在 `python -O` 下仍会运行。
+- `backend/tests/test_api.py` 的 97 项用例核对源码审查接口、24 种规则编号、输入边界和源码不执行，并检查同一行的多条问题是否按预期顺序完整返回。
 - `backend/tests/test_github_schemas.py`：验证仓库 URL 安全规则及请求、响应模型。
 - `backend/tests/test_github_client.py`：使用模拟响应验证请求目标、超时配置、上游错误、数据校验及连接关闭。
 - `backend/tests/test_github_api.py`：验证仓库元数据路由、错误映射、依赖覆盖清理、实际依赖生命周期及原有接口兼容性。
@@ -515,10 +523,10 @@ RepoPilot/
 - `backend/tests/test_github_pull_request_file_review_api.py`：63 项离线用例验证真实客户端与审查器衔接、十类固定错误、源码不执行、生产依赖关闭及八路由 OpenAPI。
 - `backend/tests/test_github_pull_request_batch_file_review_schemas.py`：151 项离线用例验证严格列表、数量、唯一性、顺序、三字段请求、五字段响应与嵌套文件结果。
 - `backend/tests/test_github_pull_request_batch_file_review_client.py`：149 项离线用例验证一次 PR 查询、同一来源与 SHA 的顺序读取、失败即停止、大小与解码边界、固定异常及资源关闭。
-- `backend/tests/test_github_pull_request_batch_file_review_api.py` 的 121 项离线用例核对整批下载后才审查、逐文件问题数与行号、十类错误、源码不执行、依赖关闭和八路由兼容性。下载失败时不会调用审查器或返回部分结果。
-- `backend/tests/test_smoke_http.py` 的 249 项测试使用标准库回环服务和真实脚本子进程，核对 44 项请求的顺序、错误响应、问题计数及多行定位。测试也覆盖 `python -O` 下的失败退出、服务线程退出和端口释放。
+- `backend/tests/test_github_pull_request_batch_file_review_api.py` 的 122 项离线用例核对整批下载后才审查、逐文件问题数与行号、十类错误、源码不执行、依赖关闭和八路由兼容性。下载失败时不会调用审查器或返回部分结果。
+- `backend/tests/test_smoke_http.py` 的 262 项测试使用标准库回环服务和真实脚本子进程，核对 45 项请求的顺序、错误响应、问题计数及多行定位。测试也覆盖 `python -O` 下的失败退出、服务线程退出和端口释放。
 - `backend/tests/test_except_fstring_rule.py` 的 34 项用例覆盖直接使用的 f-string、元组最外层元素、同一行多次命中及插值不执行，也验证元组成员是包含 f-string 的列表时只报告该列表。
-- `backend/tests/test_raise_cause_literal_rule.py`：16 项用例覆盖非法常量、多行定位、合法的 `from None` 及同一条 `raise` 的两种问题。
+- `backend/tests/test_raise_cause_literal_rule.py` 的 33 项用例覆盖非法常量、带符号数字、跨行符号定位、合法的 `from None`、同一条 `raise` 的两种问题及源码不执行。
 - `backend/tests/test_raise_cause_fstring_rule.py` 用 14 项用例核对 f-string 的起始行、合法原因、两处命中时的顺序及插值不执行。
 - `backend/tests/test_raise_cause_container_literal_rule.py` 用 23 项用例验证原因容器的四类字面量和三类推导式、起始行、合法边界及抛出值和原因各自报告。
 - `backend/tests/test_raise_cause_generator_expression_rule.py` 用 14 项用例核对匹配范围、起始行、两条生成器规则共存及源码不执行。
@@ -769,7 +777,7 @@ try {
 
 客户端明确设置超时、绕过代理并禁止自动重定向。请求失败时也会关闭客户端；仍需执行下面的容器日志与停止清理步骤。这个健康检查示例不调用 GitHub 业务路由。
 
-### 执行当前四十四项 HTTP 冒烟（手动示例）
+### 执行当前四十五项 HTTP 冒烟（手动示例）
 
 在本次容器仍运行时，可使用版本已核实的主机 Python 绝对路径，从真实 `backend` 目录运行仓库原版脚本。以下命令只作说明，本批没有执行；不加载外部 CDN，不提交有效 GitHub 查询：
 
@@ -780,7 +788,7 @@ Set-Location -LiteralPath $backendDir
 if ($LASTEXITCODE -ne 0) { throw '冒烟失败，保存输出后继续收集日志并清理本批容器。' }
 ```
 
-脚本按下表顺序执行 44 项检查。启动时可以重试初始健康检查，就绪探测次数不计入检查项数。
+脚本按下表顺序执行 45 项检查。启动时可以重试初始健康检查，就绪探测次数不计入检查项数。
 
 | 顺序 | 检查内容 |
 | --- | --- |
@@ -799,11 +807,13 @@ if ($LASTEXITCODE -ne 0) { throw '冒烟失败，保存输出后继续收集日�
 | 22 | 直接抛出常量字面量 |
 | 23 | 直接抛出带符号数字，另用 `raise ValueError(-1)` 检查误报 |
 | 24–27 | 直接抛出 f-string、容器字面量、容器推导式、生成器表达式 |
-| 28–32 | `raise ... from` 的异常原因依次为常量、f-string、容器字面量、容器推导式、生成器表达式 |
-| 33–36 | 字面量身份比较、重复字典字符串键、`finally` 中直接 `return` 和直接 `continue` |
-| 37–39 | 非法语法、空 `code`、源码不执行 |
-| 40–43 | 非法 PR 编号、非法文件页码、非法文件路径、空批量文件路径列表 |
-| 44 | 最后健康检查 |
+| 28 | `raise ... from` 的异常原因为常量字面量 |
+| 29 | 异常原因为带符号数字，检查跨行负号、负整数和带正号的浮点数 |
+| 30–33 | 异常原因依次为 f-string、容器字面量、容器推导式、生成器表达式 |
+| 34–37 | 字面量身份比较、重复字典字符串键、`finally` 中直接 `return` 和直接 `continue` |
+| 38–40 | 非法语法、空 `code`、源码不执行 |
+| 41–44 | 非法 PR 编号、非法文件页码、非法文件路径、空批量文件路径列表 |
+| 45 | 最后健康检查 |
 
 第 9、10 项都要求 HTTP 200，规则编号为 `PY_EXCEPT_BOOLEAN_OPERATOR`，级别为 `warning`。第 9 项只报告第 3 行的 `except`。第 10 项要求恰好两条警告，行号依次为 5 和 7。第二个表达式从第 7 行的 `AttributeError` 开始，左括号在第 6 行，`and` 在第 8 行。
 
@@ -813,11 +823,14 @@ if ($LASTEXITCODE -ne 0) { throw '冒烟失败，保存输出后继续收集日�
 - 第 14、15 项检查 `PY_EXCEPT_FSTRING`。多行 `except*` 样例在第 4 行报告一条错误，`except` 元组样例在第 5、6 行各报告一条错误。
 - 第 16–18 项都要求 HTTP 200 和级别为 `error` 的 `PY_EXCEPT_CONTAINER_LITERAL`。第 16、17 项各在第 4 行报告一条错误。第 18 项要求恰好两条错误，行号依次为 5 和 6。
 - 第 19、20 项都要求 HTTP 200 和级别为 `error` 的 `PY_EXCEPT_GENERATOR_EXPRESSION`。第 19 项使用 `except*`，只报告第 4 行。第 20 项使用 `except` 元组，要求恰好两条错误，行号依次为 5 和 6。
-- 第 22–32 项都要求 HTTP 200。第 22 项在第 2 行的 `raise` 报告一条 `PY_RAISE_LITERAL` 错误。第 23 项要求同一编号的三条 `error`，行号依次为 2、6、7。第 24–32 项各在第 3 行的表达式起始处报告一条错误。
+- 第 22–33 项都要求 HTTP 200。第 22 项在第 2 行的 `raise` 报告一条 `PY_RAISE_LITERAL` 错误。第 23 项要求同一编号的三条 `error`，行号依次为 2、6、7。第 24–28 项和第 30–33 项各在第 3 行的表达式起始处报告一条错误。
+- 第 29 项要求恰好三条 `PY_RAISE_CAUSE_LITERAL` 错误，行号依次为 3、6、7。第一处的 `raise` 在第 2 行，负号在第 3 行，`3j` 在第 4 行。
 
 前三个 PR 请求及其错误位置为 `pull_number: 0` → `["body","pull_number"]`、`page: 0` → `["body","page"]`、`file_path: "../example.py"` → `["body","file_path"]`。批量无效输入请求提交 `{"repository_url":"https://github.com/example/repo","pull_number":1,"file_paths":[]}`，要求 422、非空错误数组，且位置精确为 `["body","file_paths"]`。四个无效 PR 请求在输入校验阶段即返回。
 
-当前脚本成功时最后输出 `PASS 全部四十四项真实 HTTP 检查`。Day 44 的本机容器和功能提交对应的 CI #81 均通过 44 项检查。Day 43 的本机容器和功能提交对应的 CI #79 均通过 43 项检查。Day 42 的本机容器和功能提交对应的 CI #77 均通过当时的 42 项检查。Day 41 的本机容器和功能提交对应的 CI #75 均通过当时的 41 项检查。
+当前脚本成功时最后输出 `PASS 全部四十五项真实 HTTP 检查`。Day 45 的 45 项检查已在本机容器通过，远程 CI 待验证。
+
+Day 44 的本机容器和功能提交对应的 CI #81 均通过 44 项检查。Day 43 的本机容器和功能提交对应的 CI #79 均通过 43 项检查。Day 42 的本机容器和功能提交对应的 CI #77 均通过当时的 42 项检查。Day 41 的本机容器和功能提交对应的 CI #75 均通过当时的 41 项检查。
 
 Day 40 的 40 项检查已在本机容器和功能提交的 CI #73 中通过。Day 39 的本机容器和 CI #71 均通过全部 39 项检查。Day 38 的 CI #69 对应当时的 38 项脚本。
 
@@ -909,7 +922,7 @@ if ($LASTEXITCODE -ne 0) { throw '本批容器删除失败，先检查实际状�
 | `PY_RAISE_FSTRING` | `raise` 直接抛出 f-string | `error`（错误） |
 | `PY_RAISE_CONTAINER_LITERAL` | `raise` 直接抛出列表、元组、字典或集合字面量，或列表、字典、集合推导式 | `error`：错误 |
 | `PY_RAISE_GENERATOR_EXPRESSION` | `raise` 直接抛出生成器表达式 | `error`（错误） |
-| `PY_RAISE_CAUSE_LITERAL` | `raise ... from` 的原因直接为 `None` 以外的常量字面量 | `error`：错误 |
+| `PY_RAISE_CAUSE_LITERAL` | `raise ... from` 的原因直接为 `None` 以外的常量字面量，或带单层正负号的数字 | `error`（错误） |
 | `PY_RAISE_CAUSE_FSTRING` | `raise ... from` 的原因直接为 f-string | `error`（错误） |
 | `PY_RAISE_CAUSE_CONTAINER_LITERAL` | `raise ... from` 的原因直接为列表、元组、字典或集合字面量，或列表、字典、集合推导式 | `error`：错误 |
 | `PY_RAISE_CAUSE_GENERATOR_EXPRESSION` | `raise ... from` 的原因直接为生成器表达式 | `error`（错误） |
@@ -1222,7 +1235,7 @@ def collect(
 
 - `except False:` 会命中直接常量检查。带符号数字检查只接受上述三种数字类型，因此 `+True` 和 `-False` 不命中。
 - `--1`、`-(1 + 2)`、`-number` 和 `resolve(-1)` 超出这条规则的匹配范围。它也不会深入嵌套元组或展开 `*items`。
-- Day 43 的扩展只涉及异常捕获。Day 44 起，`raise -1` 也会触发 `PY_RAISE_LITERAL`，行号指向 `raise`。`raise ValueError() from -1` 仍不触发 `PY_RAISE_CAUSE_LITERAL`。
+- Day 43 扩展了异常捕获检查。Day 44 起，`raise -1` 触发 `PY_RAISE_LITERAL`，行号指向 `raise`。Day 45 起，`raise ValueError() from -1` 触发 `PY_RAISE_CAUSE_LITERAL`，行号指向负号。
 
 下面的多行样例与冒烟请求一致。
 
@@ -1569,7 +1582,7 @@ Day 41 的第 18 项冒烟检查（当前第 20 项）向 `POST /api/v1/reviews`
 
 - 例如想把错误码 `-1` 放进异常，可以写 `raise ValueError(-1)`。这时抛出的是异常实例，数字只是传给 `ValueError` 的参数。
 - 裸 `raise`、变量、调用和 f-string 不触发这条规则。`raise False` 命中直接常量检查，`raise +True` 不命中带符号数字检查。审查器不会计算 `--1`、`-(1 + 2)` 或 `-number` 的值。
-- `from` 后的原因由独立规则检查。`raise -1 from None` 只报告抛出的数字。`raise ValueError() from -1` 仍超出当前异常原因常量规则的范围。
+- `from` 后的原因由独立规则检查。`raise -1 from None` 只报告抛出的数字。`raise ValueError() from -1` 只报告异常原因中的数字。
 
 第 22 项冒烟检查向 `POST /api/v1/reviews` 提交以下请求。
 
@@ -1729,9 +1742,11 @@ raise (
 
 `raise ValueError() from "cause"` 在语法上有效，执行到这里会产生 `TypeError`。如果只是提供错误说明，把说明传给异常构造器，例如 `raise ValueError("cause")`。如果要说明错误来自另一个异常，可将捕获的异常作为原因，例如 `raise ValueError("解析失败") from err`。`from None` 可用于不显示之前的异常上下文。
 
-规则只检查 `from` 后直接写出的常量。`None` 是合法例外，变量、调用、带符号的数字表达式和格式化字符串均超出匹配范围。每条匹配的语句返回一条 `error`，定位到原因字面量所在行。抛出的值和原因同时命中各自的规则时，两侧会分别报告。
+`PY_RAISE_CAUSE_LITERAL` 检查 `from` 后直接写出的常量，保留合法的 `from None`。它也识别单个 `+` 或 `-` 直接作用于整数、浮点数或虚数的写法。每处命中报告一条 `error`，行号指向原因表达式的开头。抛出的值和原因同时有问题时，两侧分别报告。
 
-下面的多行样例与冒烟请求一致。
+例如，`from False` 会触发常量检查。带符号数字检查排除了布尔值，所以 `from +True` 不触发这条规则。审查器也不会计算 `--1`、`-(1 + 2)` 或 `-number` 的值。这些写法即使没有提示，运行时仍可能出错。f-string 由单独的规则检查。
+
+下面的多行样例与第 28 项冒烟请求一致。
 
 ```json
 {
@@ -1755,6 +1770,25 @@ raise (
   ]
 }
 ```
+
+**第 29 项冒烟检查**向 `POST /api/v1/reviews` 提交以下请求。
+
+```json
+{
+  "code": "def fail():\n    raise ValueError() from (\n        -\n        3j\n    )\nraise ValueError() from -1\nraise RuntimeError() from +2.5\nraise ValueError() from None\nraise RuntimeError() from LookupError(-1)\nraise ValueError() from -number\n"
+}
+```
+
+预期 HTTP 200，`issue_count` 为 3。三条问题的编号均为 `PY_RAISE_CAUSE_LITERAL`，级别均为 `error`。
+
+| 源码行 | 异常原因 | 预期结果 |
+| --- | --- | --- |
+| 2–5 | 跨行的 `-3j` | 报告第 3 行的负号 |
+| 6 | `-1` | 报告第 6 行 |
+| 7 | `+2.5` | 报告第 7 行 |
+| 8 | `None` | 合法，不报告 |
+| 9 | `LookupError(-1)` | 数字是异常构造器的参数，不报告 |
+| 10 | `-number` | 操作对象是变量，超出本规则的匹配范围 |
 
 源码、默认分支文件、PR 单文件和 PR 批量审查均使用同一规则。
 
@@ -2361,6 +2395,7 @@ URL、文件路径、PR 编号和页码纯验证函数本身不进行 DNS 或 HT
 
 ## 当前限制与不支持的功能
 
+- **Day 45 的验证范围。** 本机容器通过 45 项 HTTP 检查。其中四个 PR 请求只验证非法输入。有效 PR 经容器访问 GitHub 的行为和 Day 45 远程 CI 均待验证。
 - **Day 44 的验证范围。** 本机容器和 CI #81 均通过 44 项 HTTP 检查。四个 PR 请求只验证非法输入，均未通过容器向 GitHub 查询有效 PR。
 - **Day 43 的验证范围。** 本机容器和 CI #79 都通过 43 项 HTTP 检查。其中 4 个 PR 请求只验证非法输入，未向 GitHub 查询有效 PR。此前 CI #77 的 42 项检查对应 Day 42 功能提交。
 - **仅审查 Python。** 接受提交的源码字符串、公开仓库默认分支中的单个受限 Python 文件，或 PR 头提交来源仓库中的一个/少量批量受限 Python 文件。批量最多三项，逐文件执行现有规则；不支持跨文件关系分析、其他语言、整个仓库扫描或代码 diff。可解析的 Python 语法取决于运行服务的解释器版本。
@@ -2518,7 +2553,16 @@ Day 44 的四份测试文件合计净增 30 项，全量测试从 3329 项增至
 | `test_github_pull_request_batch_file_review_api.py` | 120 | 121 | 1 |
 | `test_smoke_http.py` | 238 | 249 | 11 |
 
-单独运行 `scripts/smoke_http.py` 时需要已启动的本机服务和真实端口。当前脚本通过 HTTP 检查 44 项行为，其中四个 PR 请求用于验证非法输入。模拟服务测试、实际容器 HTTP 和历史有效上游查询分别见各自的验收记录。
+Day 45 的四份测试文件合计净增 32 项，全量测试从 3359 项增至 3391 项。
+
+| 测试文件 | Day 44 | Day 45 | 净增 |
+| --- | ---: | ---: | ---: |
+| `test_raise_cause_literal_rule.py` | 16 | 33 | 17 |
+| `test_api.py` | 96 | 97 | 1 |
+| `test_github_pull_request_batch_file_review_api.py` | 121 | 122 | 1 |
+| `test_smoke_http.py` | 249 | 262 | 13 |
+
+单独运行 `scripts/smoke_http.py` 时需要已启动的本机服务和真实端口。当前脚本通过 HTTP 检查 45 项行为，其中四个 PR 请求用于验证非法输入。模拟服务测试、实际容器 HTTP 和历史有效上游查询分别见各自的验收记录。
 
 新增的解析器异常测试使用 `monkeypatch` 临时模拟失败，避免使用可能耗尽资源的输入来触发异常；这不等于验证了真实资源耗尽场景。
 
@@ -5289,6 +5333,45 @@ Ubuntu 24.04.5 LTS 运行器使用 Docker CLI 和 Engine 28.0.4、buildx 0.39.1�
 
 CI #81 仅验证上述功能提交。工作流未通过容器查询有效的 GitHub 上游数据，未发布镜像或执行生产部署。后续文档提交需按自身的完整 SHA 核对 CI。
 
+### Day 45 本地实现与验收记录（提交前版本）
+
+前六批验收使用 `day4/github-api` 分支的 `0f2a30fdd66ca3fb510a742bba998c43d5b1f4d3` 加六项未提交改动，涉及 `rules.py`、`smoke_http.py` 和四份测试。该 HEAD 记录 Day 44 的 CI 结果。第七批只更新 README，沿用以下验收结果。
+
+#### 规则与接口
+
+- 修改规则前，9 项测试复现了带符号数字用作异常原因时的漏报。修改后，异常原因常量规则的 33 项测试全部通过，相关规则回归共 596 项通过。
+- 两个新增接口用例在旧版规则上均按预期失败。更新规则后，两份接口测试共 219 项通过。源码接口返回四条错误，行号依次为 3、6、7、7。第 7 行的 `raise -2 from +2.5` 先报告抛出的值，再报告异常原因。PR 批量接口用模拟上游验证三个文件分别有 1、2、0 条问题，并核对四个响应均已关闭。
+- 旧版 44 项冒烟脚本在两个对照测试中未通过。加入第 29 项后，冒烟脚本测试共 262 项通过。新增的 13 个反例验证了即使使用 `python -O`，漏报、误报、计数不一致、规则编号或级别错误、行号或顺序错误也会让脚本在该请求后以退出码 1 停止。
+
+#### 两个平台的全量检查
+
+| 检查 | Windows AMD64 | Debian 12 x86_64 |
+| --- | ---: | ---: |
+| CPython | 3.14.6 | 3.12.16 |
+| 全量 pytest | **3391 passed in 208.67s** | **3391 passed in 104.40s** |
+| `app` 行覆盖率 | **998/999（99.90%）** | **1024/1025（99.90%）** |
+| `rules.py` 行覆盖率 | 160/160 | 160/160 |
+
+Windows 复用 `backend/.venv`。Debian 开发容器只启用回环接口 `lo`，只读挂载后端快照、安装包及验收材料。全新虚拟环境从本地 wheel 离线安装，逐包核对来源、版本和哈希。容器退出码为 0，普通删除后确认无残留。
+
+两个环境的 39 个包都与各自的开发锁一致，锁外只有 pip 26.1.2。`pip check`、Ruff 代码检查均通过，48 个文件符合格式，mypy 检查的 6 个源文件均通过。两次 pytest 都运行了全部 41 份测试文件，逐文件用例数一致，无失败、错误、跳过或测试警告。唯一未覆盖的行是 `app/github_client.py:328`。终端显示 99%，表中按已覆盖语句数计算并保留两位小数。未收集分支覆盖率。
+
+#### Docker 运行镜像与本机 HTTP
+
+Docker CLI 和 Engine 均为 29.8.0，buildx 为 0.37.0。构建一次，耗时 **87.599 秒**。虚拟环境创建、运行锁复制和依赖安装层命中缓存，应用源码复制层实际执行。构建 ID 与本地镜像 ID 一致。
+
+```text
+sha256:85e84478d812d0db8cdb0ddf1bd7b08da210fca7007f9ff50c6227b0c2fec69a
+```
+
+容器采用镜像默认命令，Uvicorn 的进程号为 1。运行用户为 `10001:10001`，工作目录为 `/app`，使用 bridge 网络且无挂载。容器内为 Debian 12、x86_64、glibc 2.36 和 CPython 3.12.16。`/opt/venv` 中的 23 个运行包版本均匹配 Linux 运行锁，锁外只有 pip 26.1.2。六个源码文件和运行锁的 SHA-256 与宿主机一致。`pip check` 通过，另有一条警告提示当前用户无法写入 `/.cache/pip`，pip 已自动禁用缓存。
+
+Windows CPython 3.14.6 通过唯一映射 `127.0.0.1:58579 → 8000/tcp` 运行一次仓库冒烟脚本，耗时 **1.115 秒**，首次就绪探测成功。**45 项真实回环 HTTP 检查全部通过**，服务日志的请求方法、路径、顺序和状态码均与预期一致。40 项返回 200，空 `code` 和四项非法 PR 输入返回 422。第 29 项确认恰好三条 `PY_RAISE_CAUSE_LITERAL` 错误，行号依次为 3、6、7。
+
+`docker stop -t 10` 退出码为 0，耗时 **0.691 秒**。容器状态为 `exited`、`Running=false`、`ExitCode=0`、`OOMKilled=false`。日志确认应用关闭和服务进程退出。容器已普通删除，残留查询为空，Windows TCP 监听表确认端口 58579 已释放。镜像保留在本机。
+
+上述结果覆盖两个本地开发环境和本机容器。Day 45 远程 CI 尚未验证。本次未通过容器向 GitHub 查询有效 PR，未发布镜像或部署到生产环境。
+
 ## Ruff 代码质量检查与格式检查
 
 先安装对应平台的开发锁。在 `backend` 目录运行代码质量检查，以下为 Windows 命令，Linux 将解释器路径换为 `.venv/bin/python`：
@@ -5349,7 +5432,7 @@ Docker job 总时限为 **20 分钟**，显式设置 Bash 和默认工作目录 
 | 镜像身份 | 从构建 IID 核实实际本地镜像 ID，保存于 `RUNNER_TEMP` 的本次状态目录；按该 ID 启动，不使用历史镜像 ID |
 | 容器启动 | `--pull=never`、唯一名称及 `io.repopilot.ci-owner` 归属标签、`--cidfile`、bridge 网络，仅动态发布 `127.0.0.1::8000/tcp`；保留默认 CMD、用户和工作目录，无挂载，不使用 `--rm` |
 | 配置核对 | 检查完整 ID、名称、归属标签、镜像 ID、用户 `10001:10001`、工作目录 `/app`、默认 CMD/Entrypoint、无挂载及唯一端口映射，从实际 inspect 读取并校验宿主机端口 |
-| HTTP 冒烟 | 在 `backend` 执行 `python -B scripts/smoke_http.py --port <实际宿主机端口>`，步骤时限 2 分钟。工作流使用对应提交中的脚本。Day 44 的 44 项检查已在本机容器和功能提交的 CI #81 中通过。Day 43 的 43 项检查已在本机容器和功能提交的 CI #79 中通过。Day 42 功能提交的 CI #77 通过当时的 42 项检查。四项 PR 请求仅验证非法输入。 |
+| HTTP 冒烟 | 在 `backend` 执行 `python -B scripts/smoke_http.py --port <实际宿主机端口>`，步骤时限 2 分钟。工作流使用对应提交中的脚本。Day 45 的 45 项检查已在本机容器通过，远程 CI 待验证。Day 44 的 44 项检查已在本机容器和功能提交的 CI #81 中通过。Day 43 的 43 项检查已在本机容器和功能提交的 CI #79 中通过。Day 42 功能提交的 CI #77 通过当时的 42 项检查。四项 PR 请求仅验证非法输入。 |
 | 历史冒烟记录 | Day 12 十二项由 CI #16 验证，Day 13 十三项由功能提交对应的 CI #18 验证，Day 14 十四项已由功能提交对应的 CI #21 验证，Day 15 十五项已由功能提交对应的 CI #23 验证，Day 16 十六项已分别在本地容器和对应功能提交的 CI #25 通过；Day 17 十七项已分别在本地容器和对应功能提交的 CI #27 通过。Day 18 十八项已分别在本地容器和功能提交的 CI #29 通过。Day 19 十九项已分别在本地容器和功能提交的 CI #31 通过。Day 20 二十项已分别在本机容器和功能提交的 CI #33 通过。Day 21 二十一项已分别在本机容器和功能提交的 CI #35 通过。Day 22 二十二项已分别在本机容器和功能提交的 CI #37 通过。Day 23 二十三项已通过本机容器检查，CI #39 的远程冒烟步骤也成功。Day 24 二十四项已通过本机容器检查和功能提交的 CI #41。Day 25 二十五项已通过本机容器检查和功能提交的 CI #43。Day 26 二十六项已通过本机容器检查和功能提交的 CI #45。Day 27 二十七项已通过本机容器检查和功能提交的 CI #47。Day 28 二十八项已通过本机容器检查和功能提交的 CI #49。Day 29 二十九项已通过本机容器检查和功能提交的 CI #51。Day 30 三十项已通过本机容器检查和功能提交的 CI #53。Day 31 三十一项已通过本机容器检查和功能提交的 CI #55。Day 32 三十二项已通过本机容器检查和功能提交的 CI #57。Day 33 三十三项已通过本机容器检查和功能提交的 CI #59。Day 34 三十四项已通过本机容器检查和功能提交的 CI #61。Day 35 三十五项已通过本机容器检查和功能提交的 CI #63。Day 36 三十六项已通过本机容器检查和功能提交的 CI #65。Day 37 三十七项已通过本机容器检查和功能提交的 CI #67。Day 38 三十八项已通过本机容器检查和功能提交的 CI #69。Day 39 的 39 项已通过本机容器检查和功能提交的 CI #71。Day 40 的 40 项已通过本机容器检查和功能提交的 CI #73。Day 41 的 41 项已通过本机容器检查和功能提交的 CI #75。 |
 | 日志与清理 | 独立 `if: always()` 步骤，时限 3 分钟，工作目录改为 `${{ runner.temp }}`，不依赖源码目录存在；核对本次容器归属，收集停止前后日志，执行 `docker stop -t 10`，读取停止状态后普通删除本批已停止容器 |
 
@@ -5369,7 +5452,7 @@ Day 4、Day 5 和 Day 6 的远程结果分别绑定各自历史提交。Day 6 �
 
 ## 下一阶段计划（尚未实施）
 
-Day 44 功能提交已通过 CI #81 的两个任务。后续文档提交推送后，按该提交的完整 SHA 核对 `Backend checks` 和 `Docker checks`。
+Day 45 已完成本地规则、接口、两个开发环境及本机容器验收。下一步审查七项改动。提交并推送后，按新提交的完整 SHA 核对 `Backend checks` 和 `Docker checks`，包括第 29 项异常原因检查。CI #81 的结果仍只对应 Day 44 功能提交。
 
 Day 15 功能已随提交 `19c428b804f73a3e834a310e9174c55c6ae517db` 提交并推送，CI #23 的两个 job 均成功；本地与远程验收分别保留各自版本和环境，Day 13 的有效批量实网也保留原绑定。Day 16 功能已随提交 `68cc0f72f1686f88ef184f6803b7ce66edd987ee` 推送并通过 CI #25 的两个 job。Day 17 功能已随提交 `d5302c8ec45509dc1c3bec9e7518cf4b45957450` 推送并通过 CI #27 的两个 job。Day 18 功能已随提交 `e3ddd4dc51e1bf1913c7c23abcfda1ec4726d613` 推送并通过 CI #29 的两个 job。Day 19 功能已随提交 `3fc980bc4895110329df15f24f68db5c3e7352ef` 推送并通过 CI #31 的两个 job。Day 20 功能已推送并通过 CI #33 的两个 job。Day 21 功能已推送并通过 CI #35 的两个 job。Day 22 功能已推送并通过 CI #37 的两个 job。Day 23 功能已推送并通过 CI #39 的两个 job。Day 24 功能已推送并通过 CI #41 的两个 job。Day 25 功能已推送并通过 CI #43 的两个 job。Day 26 功能已推送并通过 CI #45 的两个 job。Day 27 功能已推送并通过 CI #47 的两个 job。Day 28 功能已推送并通过 CI #49 的两个 job。Day 29 已完成本地锁定环境及容器验收，功能提交也已通过 CI #51 的两个 job。Day 30 已完成本地锁定环境及容器验收，功能提交也已通过 CI #53 的两个 job。Day 31 已完成本地锁定环境及容器验收，功能提交也已通过 CI #55 的两个 job。Day 32 已完成本地锁定环境及容器验收，功能提交也已通过 CI #57 的两个 job。Day 33 已完成本地锁定环境及容器验收，功能提交也已通过 CI #59 的两个 job。Day 34 已完成本地锁定环境及容器验收，功能提交也已通过 CI #61 的两个 job。此前各日的失败和警告继续保留，尤其 Day 9 原验收器退出 `1`、Day 12 推送命令退出 `1`、下载截断和 TLS 中断，不因最终取得验收结果而改写或宣称根因已修复。
 

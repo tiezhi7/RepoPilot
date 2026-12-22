@@ -1374,6 +1374,56 @@ def test_raise_cause_literal_is_reported_per_file_in_batch_review(
     assert_resources_closed(upstream, clients=1, responses=4)
 
 
+def test_signed_raise_causes_are_reported_per_pr_file(
+    api_client: TestClient,
+    upstream: MockUpstream,
+    review_inputs: list[str],
+) -> None:
+    sources = [
+        "raise ValueError() from -1\n",
+        "def fail():\n    raise RuntimeError() from (\n        +\n        2.5\n    )\n"
+        "raise Exception() from -3j\n",
+        "raise ValueError(-1) from None\n"
+        "raise RuntimeError() from LookupError(-1)\n"
+        "raise Exception() from -number\n",
+    ]
+    upstream.sources = dict(zip(FILE_PATHS, sources, strict=True))
+
+    response = api_client.post(API_PATH, json=request_body())
+
+    cause_error = {
+        "rule_id": "PY_RAISE_CAUSE_LITERAL",
+        "severity": "error",
+        "message": "raise from 的异常原因必须是异常类、异常实例或 None，不能使用其他常量字面量。",
+    }
+    expected_issues = [
+        [{**cause_error, "line": 1}],
+        [{**cause_error, "line": 3}, {**cause_error, "line": 6}],
+        [],
+    ]
+    assert response.status_code == 200
+    assert response.json() == {
+        "repository_url": REPOSITORY_URL,
+        "pull_number": 42,
+        "head_repository_url": f"https://github.com/{upstream.source_name}",
+        "head_sha": HEAD_SHA,
+        "files": [
+            {
+                "file_path": path,
+                "review": {"language": "python", "issue_count": len(issues), "issues": issues},
+            }
+            for path, issues in zip(FILE_PATHS, expected_issues, strict=True)
+        ],
+    }
+    assert review_inputs == sources
+    assert upstream.fetch_calls == [(REPOSITORY_URL, 42, FILE_PATHS)]
+    assert [request.url.path for request in upstream.requests] == [
+        "/repos/Sample-Owner/Sample-Repo/pulls/42",
+        *(f"/repos/{upstream.source_name}/contents/{path}" for path in FILE_PATHS),
+    ]
+    assert_resources_closed(upstream, clients=1, responses=4)
+
+
 @pytest.mark.parametrize(
     ("sources", "message"),
     [

@@ -121,6 +121,14 @@ RAISE_GENERATOR_EXPRESSION_REQUEST = {
     "code": "prepare()\nraise (\n    (\n        error for error in errors\n    )\n) from None\n"
 }
 RAISE_CAUSE_LITERAL_REQUEST = {"code": 'prepare()\nraise ValueError() from (\n    "cause"\n)\n'}
+RAISE_CAUSE_SIGNED_NUMBER_REQUEST = {
+    "code": (
+        "def fail():\n    raise ValueError() from (\n        -\n        3j\n    )\n"
+        "raise ValueError() from -1\nraise RuntimeError() from +2.5\n"
+        "raise ValueError() from None\nraise RuntimeError() from LookupError(-1)\n"
+        "raise ValueError() from -number\n"
+    )
+}
 RAISE_CAUSE_FSTRING_REQUEST = {
     "code": 'prepare()\nraise ValueError() from (\n    f"cause: {value}"\n)\n'
 }
@@ -148,7 +156,7 @@ FINALLY_RETURN_REQUEST = {
 FINALLY_LOOP_CONTROL_REQUEST = {
     "code": "for item in items:\n    try:\n        work(item)\n    finally:\n        continue\n"
 }
-SUCCESS_MESSAGE = "PASS 全部四十四项真实 HTTP 检查"
+SUCCESS_MESSAGE = "PASS 全部四十五项真实 HTTP 检查"
 
 
 def mutable_default_response(line: int = 2) -> dict[str, object]:
@@ -345,18 +353,16 @@ def raise_generator_expression_response() -> dict[str, object]:
     }
 
 
-def raise_cause_literal_response() -> dict[str, object]:
+def raise_cause_literal_response(lines: tuple[int, ...] = (3,)) -> dict[str, object]:
+    issue = {
+        "rule_id": "PY_RAISE_CAUSE_LITERAL",
+        "severity": "error",
+        "message": "raise from 的异常原因必须是异常类、异常实例或 None，不能使用其他常量字面量。",
+    }
     return {
         "language": "python",
-        "issue_count": 1,
-        "issues": [
-            {
-                "rule_id": "PY_RAISE_CAUSE_LITERAL",
-                "severity": "error",
-                "line": 3,
-                "message": "raise from 的异常原因必须是异常类、异常实例或 None，不能使用其他常量字面量。",
-            }
-        ],
+        "issue_count": len(lines),
+        "issues": [{**issue, "line": line} for line in lines],
     }
 
 
@@ -532,6 +538,9 @@ class Scenario:
         default_factory=raise_generator_expression_response
     )
     raise_cause_literal_body: object = field(default_factory=raise_cause_literal_response)
+    raise_cause_signed_number_body: object = field(
+        default_factory=lambda: raise_cause_literal_response((3, 6, 7))
+    )
     raise_cause_fstring_body: object = field(default_factory=raise_cause_fstring_response)
     raise_cause_container_literal_body: object = field(
         default_factory=raise_cause_container_response
@@ -636,6 +645,8 @@ def response_for(scenario: Scenario, method: str, path: str, payload: object) ->
             return 200, scenario.raise_generator_expression_body
         if payload == RAISE_CAUSE_LITERAL_REQUEST:
             return 200, scenario.raise_cause_literal_body
+        if payload == RAISE_CAUSE_SIGNED_NUMBER_REQUEST:
+            return 200, scenario.raise_cause_signed_number_body
         if payload == RAISE_CAUSE_FSTRING_REQUEST:
             return 200, scenario.raise_cause_fstring_body
         if payload == RAISE_CAUSE_CONTAINER_LITERAL_REQUEST:
@@ -771,7 +782,7 @@ def run_smoke(
 
 
 @pytest.mark.parametrize("extra_route", [False, True], ids=["eight-routes", "allows-future-route"])
-def test_forty_four_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
+def test_forty_five_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
     scenario = Scenario(extra_route=extra_route)
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path)
@@ -809,6 +820,7 @@ def test_forty_four_checks_send_expected_requests(tmp_path: Path, extra_route: b
         "抛出容器推导式",
         "抛出生成器表达式",
         "异常原因为常量字面量",
+        "异常原因为带符号数字",
         "异常原因为 f-string",
         "异常原因为容器字面量",
         "异常原因为容器推导式",
@@ -856,6 +868,7 @@ def test_forty_four_checks_send_expected_requests(tmp_path: Path, extra_route: b
         ("POST", "/api/v1/reviews", RAISE_CONTAINER_COMPREHENSION_REQUEST),
         ("POST", "/api/v1/reviews", RAISE_GENERATOR_EXPRESSION_REQUEST),
         ("POST", "/api/v1/reviews", RAISE_CAUSE_LITERAL_REQUEST),
+        ("POST", "/api/v1/reviews", RAISE_CAUSE_SIGNED_NUMBER_REQUEST),
         ("POST", "/api/v1/reviews", RAISE_CAUSE_FSTRING_REQUEST),
         ("POST", "/api/v1/reviews", RAISE_CAUSE_CONTAINER_LITERAL_REQUEST),
         ("POST", "/api/v1/reviews", RAISE_CAUSE_CONTAINER_COMPREHENSION_REQUEST),
@@ -1145,7 +1158,7 @@ def test_optimized_python_still_checks_batch_path_list(
     assert scenario.requests.count(("GET", "/health", None)) == 1
 
 
-def test_optimized_python_completes_all_forty_four_checks(tmp_path: Path) -> None:
+def test_optimized_python_completes_all_forty_five_checks(tmp_path: Path) -> None:
     scenario = Scenario()
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path, optimized=True)
@@ -1154,7 +1167,7 @@ def test_optimized_python_completes_all_forty_four_checks(tmp_path: Path) -> Non
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stderr == ""
     assert SUCCESS_MESSAGE in result.stdout
-    assert len(scenario.requests) == 44
+    assert len(scenario.requests) == 45
     assert scenario.requests[-2:] == [
         ("POST", BATCH_REVIEW_PATH, BATCH_REVIEW_REQUEST),
         ("GET", "/health", None),
@@ -1182,6 +1195,7 @@ def test_optimized_python_completes_all_forty_four_checks(tmp_path: Path) -> Non
     assert ("POST", "/api/v1/reviews", RAISE_CONTAINER_COMPREHENSION_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", RAISE_GENERATOR_EXPRESSION_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", RAISE_CAUSE_LITERAL_REQUEST) in scenario.requests
+    assert ("POST", "/api/v1/reviews", RAISE_CAUSE_SIGNED_NUMBER_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", RAISE_CAUSE_FSTRING_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", RAISE_CAUSE_CONTAINER_LITERAL_REQUEST) in scenario.requests
     assert (
@@ -1822,6 +1836,50 @@ def test_optimized_smoke_rejects_wrong_raise_cause_literal_result(
     assert SUCCESS_MESSAGE not in result.stdout
     assert scenario.requests[-1] == ("POST", "/api/v1/reviews", RAISE_CAUSE_LITERAL_REQUEST)
     assert scenario.requests.count(("GET", "/health", None)) == 1
+
+
+@pytest.mark.parametrize(
+    ("lines", "count", "last_issue_changes", "message"),
+    [
+        pytest.param((), 0, {}, "应恰好包含 3 个问题", id="no-findings"),
+        pytest.param((6, 7), 2, {}, "应恰好包含 3 个问题", id="missing-imaginary"),
+        pytest.param((3, 7), 2, {}, "应恰好包含 3 个问题", id="missing-integer"),
+        pytest.param((3, 6), 2, {}, "应恰好包含 3 个问题", id="missing-float"),
+        pytest.param((3, 6, 7, 8), 4, {}, "应恰好包含 3 个问题", id="from-none"),
+        pytest.param((3, 6, 7, 9), 4, {}, "应恰好包含 3 个问题", id="call-argument"),
+        pytest.param((3, 6, 7, 10), 4, {}, "应恰好包含 3 个问题", id="signed-name"),
+        pytest.param((3, 6, 7), 2, {}, "数量与列表不一致", id="inconsistent-count"),
+        pytest.param((3, 6, 7), 3, {"rule_id": "PY_RAISE_LITERAL"}, "rule_id 不正确", id="rule"),
+        pytest.param((3, 6, 7), 3, {"severity": "warning"}, "severity 不正确", id="severity"),
+        pytest.param((2, 6, 7), 3, {}, "行号应为 3", id="raise-line"),
+        pytest.param((4, 6, 7), 3, {}, "行号应为 3", id="operand-line"),
+        pytest.param((3, 7, 6), 3, {}, "行号应为 6", id="wrong-order"),
+    ],
+)
+def test_optimized_smoke_rejects_wrong_raise_cause_signed_number_result(
+    tmp_path: Path,
+    lines: tuple[int, ...],
+    count: int,
+    last_issue_changes: dict[str, object],
+    message: str,
+) -> None:
+    body = raise_cause_literal_response(lines)
+    body["issue_count"] = count
+    if last_issue_changes:
+        issues = body["issues"]
+        assert isinstance(issues, list) and isinstance(issues[-1], dict)
+        issues[-1].update(last_issue_changes)
+    scenario = Scenario(raise_cause_signed_number_body=body)
+    with local_server(scenario) as port:
+        result = run_smoke(port, tmp_path, optimized=True)
+
+    assert "-O" in result.args
+    assert result.returncode == 1
+    assert f"异常原因为带符号数字 {message}" in result.stderr
+    assert "PASS 异常原因为带符号数字" not in result.stdout
+    assert SUCCESS_MESSAGE not in result.stdout
+    assert len(scenario.requests) == 29
+    assert scenario.requests[-1] == ("POST", "/api/v1/reviews", RAISE_CAUSE_SIGNED_NUMBER_REQUEST)
 
 
 @pytest.mark.parametrize(
