@@ -216,13 +216,13 @@ def _read_pull_request_response(response: httpx.Response) -> dict[str, object]:
     return payload
 
 
-def _pull_request_overview(
+def _pull_request_overview_and_head(
     payload: dict[str, object],
     repository_url: str,
     pull_number: int,
     expected_html_url: str,
-) -> GitHubPullRequestResponse:
-    """显式映射平铺字段，验证类型、可编码性与 PR 身份，不推导合并状态。"""
+) -> tuple[GitHubPullRequestResponse, dict[str, object]]:
+    """校验 PR 身份和概览字段，并保留同一份 head，供文件读取时单独校验 repo。"""
     try:
         base = payload["base"]
         head = payload["head"]
@@ -258,7 +258,7 @@ def _pull_request_overview(
         or result.html_url.lower() != expected_html_url.lower()
     ):
         raise GitHubUpstreamError(_PR_UPSTREAM_MESSAGE)
-    return result
+    return result, head
 
 
 def _read_pull_request_files_response(response: httpx.Response) -> object:
@@ -322,10 +322,9 @@ def _pull_request_file_source(
 ) -> tuple[str, str]:
     """沿用 PR 身份验证，只从经验证的来源仓库名构造地址，不访问上游链接。"""
     try:
-        overview = _pull_request_overview(payload, repository_url, pull_number, expected_html_url)
-        head = payload["head"]
-        if not isinstance(head, dict):
-            raise GitHubUpstreamError(_PR_FILE_UPSTREAM_MESSAGE)
+        overview, head = _pull_request_overview_and_head(
+            payload, repository_url, pull_number, expected_html_url
+        )
         source = head["repo"]
         if source is None:
             raise GitHubPullRequestSourceUnavailableError("PR 来源仓库不可用于公开文件审查。")
@@ -502,12 +501,13 @@ class GitHubRepositoryClient:
                     ):
                         raise GitHubRateLimitError("GitHub 请求受到限流，请稍后重试。")
                     raise GitHubForbiddenError("GitHub 拒绝访问该仓库或 PR。")
-                return _pull_request_overview(
+                overview, _ = _pull_request_overview_and_head(
                     payload,
                     repository_url,
                     pull_number,
                     f"https://github.com/{owner}/{repo}/pull/{pull_number}",
                 )
+                return overview
         except httpx.TimeoutException:
             raise GitHubTimeoutError("GitHub 请求超时。") from None
         except httpx.RequestError:

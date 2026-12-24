@@ -250,6 +250,15 @@ def test_invalid_input_never_requests_upstream(field: str, value: object) -> Non
         (("number",), True, GitHubUpstreamError),
         (("html_url",), "https://github.com/other/repo/pull/42", GitHubUpstreamError),
         (("html_url",), "https://github.com/ſample-owner/sample-repo/pull/42", GitHubUpstreamError),
+        (("head",), MISSING, GitHubUpstreamError),
+        (("head",), None, GitHubUpstreamError),
+        (("head",), [], GitHubUpstreamError),
+        (("head",), "RAW_SECRET", GitHubUpstreamError),
+        (("head",), 1, GitHubUpstreamError),
+        (("head",), True, GitHubUpstreamError),
+        (("head",), {"repo": None}, GitHubUpstreamError),
+        (("head", "ref"), MISSING, GitHubUpstreamError),
+        (("head", "sha"), MISSING, GitHubUpstreamError),
         (("head", "sha"), "a" * 39, GitHubUpstreamError),
         (("head", "sha"), "A" * 40, GitHubUpstreamError),
         (("head", "sha"), "a" * 39 + "\n", GitHubUpstreamError),
@@ -294,6 +303,10 @@ def test_bad_identity_or_unavailable_source_stops_before_file_request(
             client.fetch_pull_request_python_file(REPOSITORY_URL, 42, FILE_PATH)
         assert_safe_error(error.value, message)
         assert len(requests) == 1
+        assert requests[0].method == "GET"
+        assert (
+            str(requests[0].url) == "https://api.github.com/repos/sample-owner/sample-repo/pulls/42"
+        )
         assert_closed(first)
         assert not client.is_closed
 

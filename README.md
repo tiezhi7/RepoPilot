@@ -4,6 +4,8 @@ RepoPilot 当前是一个基于 FastAPI 的 Python 后端，支持健康检查�
 
 项目的长期目标是发展为面向 GitHub 的 AI 代码审查助手。当前尚未接入 AI；默认分支单文件、PR 头提交单文件和 PR 头提交批量文件审查是三个独立接口，均按受限路径读取完整 Python 文件，不扫描整个仓库、不审查 diff。批量接口对同一个固定提交中的 1–3 个文件分别执行既有规则，不分析跨文件关系。PR 文件审查不检查路径是否属于变更文件列表，也不判断可合并性或发布评论。源码只作为 AST 分析的数据，不执行、导入或保存。
 
+**Day 47 已完成本地验收。** 客户端在查询 PR 概览或审查 PR 文件时，对每份 PR 详情只校验一次 `head`。Windows 和 Debian 各通过 3446 项测试，`app` 行覆盖率均为 100%。本机容器通过原有 46 项 HTTP 检查。改动尚未提交或推送，远程 CI 待验证。详见 [Day 47 本地验收记录](#day-47-本地验收记录)。
+
 仓库已提供 GitHub Actions 持续集成配置。此前已核实：Day 5 提交已推送，Backend CI #4 成功，并在 2026-10-30 完成最小应用实网验收，详见下文历史记录。Day 6 已分离依赖声明、生成四份平台锁、完成 Windows 与 Debian Linux 全新环境验收，相关变更已提交并推送，Ubuntu 开发环境的 Backend CI #5 也已成功。Day 7 第一批在全新 Windows 运行环境中完成本机 HTTP 监听验收；Day 8 第一、第二批进一步完成 Docker 本地构建和容器端口映射链路验收，均覆盖健康检查、文档和源码审查。Day 9 新增独立 Docker checks job 和标准库真实 HTTP 冒烟脚本，保留原有 Backend checks；相关变更已提交并推送，两个 job 已在提交 `130d64ff90caf7dac2e7e78f4731f07f6d757315` 的 Backend CI #9 中通过。
 
 Day 10 已实现 PR 请求/响应模型、受限客户端、同步路由及离线测试，将业务路由扩展为五个，冒烟脚本扩展为十项。此前已完成两平台锁定开发环境全量检查和本地运行镜像验收，随后修复 PR 链接的 ASCII 身份核对并完成定向回归。**Day 10 已随提交 `9ca16fe01532966fd1ce3dc44639b9272ca49c53` 推送，Backend CI #11 的 Backend checks 和 Docker checks 均成功。** 后续以文档提交 `81cd1be97979dc29ec1bddf5cf26ffef4776405b` 为基线，完成 `psf/requests#4` 的有效 PR 最小实网验收。各次结果按下文记录的版本和环境保留。
@@ -419,6 +421,11 @@ Day 10 已实现 PR 请求/响应模型、受限客户端、同步路由及离�
 - 每个符合条件的分支只报告一条警告。即使元组里有两个 `Exception`，也只标出该分支开始的那一行。其他规则仍可独立报告问题。
 - 新增的第 9 项 HTTP 检查要求恰好两条警告，分别在第 5、11 行。原有 45 项检查保留相对顺序和断言，原第 9 至 45 项顺延为第 10 至 46 项。本机容器和 CI #85 均通过全部 46 项检查。
 
+### Day 47 · 复用 PR 来源分支信息的校验结果
+
+- GitHub 返回的 `head` 描述 PR 的来源分支和提交。客户端检查其中的分支名 `ref` 和提交标识 `sha`。概览仍只返回原有 14 个字段。
+- 单文件和批量审查还要确认来源仓库 `head.repo` 可公开读取。校验失败就关闭 PR 响应，不再请求文件。成功时，读取 N 个文件仍需 1 次 PR 查询和 N 次文件请求。
+
 以上为已有功能、配置与已完成的验收。后面的“下一阶段计划”尚未实施。
 
 ## 项目结构
@@ -527,10 +534,10 @@ RepoPilot/
 - `backend/tests/test_github_pull_request_files_client.py`：用未预读的模拟流验证一次固定请求、1 MiB 限制、元数据映射、错误脱敏和响应关闭。
 - `backend/tests/test_github_pull_request_files_api.py`：用真实应用、客户端及模拟上游验证文件列表路由、八路由 OpenAPI、七类错误、生产依赖关闭及非预期异常。
 - `backend/tests/test_github_pull_request_file_review_schemas.py`：160 项离线用例验证三字段请求、六字段响应、严格类型、路径、SHA、必填字段及嵌套审查模型。
-- `backend/tests/test_github_pull_request_file_review_client.py`：106 项离线用例验证两阶段固定请求、公开来源仓库、固定提交、大小与解码限制、错误分类和响应关闭。
+- `backend/tests/test_github_pull_request_file_review_client.py` 的 115 项离线用例验证两阶段固定请求、`head` 校验、公开来源仓库、固定提交、大小与解码限制、错误分类和响应关闭。
 - `backend/tests/test_github_pull_request_file_review_api.py`：63 项离线用例验证真实客户端与审查器衔接、十类固定错误、源码不执行、生产依赖关闭及八路由 OpenAPI。
 - `backend/tests/test_github_pull_request_batch_file_review_schemas.py`：151 项离线用例验证严格列表、数量、唯一性、顺序、三字段请求、五字段响应与嵌套文件结果。
-- `backend/tests/test_github_pull_request_batch_file_review_client.py`：149 项离线用例验证一次 PR 查询、同一来源与 SHA 的顺序读取、失败即停止、大小与解码边界、固定异常及资源关闭。
+- `backend/tests/test_github_pull_request_batch_file_review_client.py` 的 158 项离线用例验证一次 PR 查询、`head` 校验、同一来源与 SHA 的顺序读取、失败即停止、大小与解码边界、固定异常及资源关闭。
 - `backend/tests/test_github_pull_request_batch_file_review_api.py` 的 123 项离线用例核对整批下载后才审查、逐文件问题数与行号、十类错误、源码不执行、依赖关闭和八路由兼容性。下载失败时不会调用审查器或返回部分结果。
 - `backend/tests/test_smoke_http.py` 的 274 项测试使用标准库回环服务和真实脚本子进程，核对 46 项请求的顺序、错误响应、问题计数及多行定位。测试也覆盖 `python -O` 下的失败退出、服务线程退出和端口释放。
 - `backend/tests/test_except_fstring_rule.py` 的 34 项用例覆盖直接使用的 f-string、元组最外层元素、同一行多次命中及插值不执行，也验证元组成员是包含 f-string 的列表时只报告该列表。
@@ -839,7 +846,7 @@ if ($LASTEXITCODE -ne 0) { throw '冒烟失败，保存输出后继续收集日�
 
 前三个 PR 请求及其错误位置为 `pull_number: 0` → `["body","pull_number"]`、`page: 0` → `["body","page"]`、`file_path: "../example.py"` → `["body","file_path"]`。批量无效输入请求提交 `{"repository_url":"https://github.com/example/repo","pull_number":1,"file_paths":[]}`，要求 422、非空错误数组，且位置精确为 `["body","file_paths"]`。四个无效 PR 请求在输入校验阶段即返回。
 
-当前脚本成功时最后输出 `PASS 全部四十六项真实 HTTP 检查`。Day 46 的本机容器和 CI #85 各通过 46 项检查。两次都是 41 项返回 200，空 `code` 和四项无效 PR 输入返回 422。
+当前脚本成功时最后输出 `PASS 全部四十六项真实 HTTP 检查`。Day 47 本机容器沿用了 Day 46 的脚本，结果与 Day 46 本机容器及 CI #85 一致。46 项检查全部通过，其中 41 项返回 200，空 `code` 和四项无效 PR 输入返回 422。
 
 Day 45 的本机容器和功能提交对应的 CI #83 均通过 45 项检查。
 
@@ -2276,7 +2283,15 @@ https://api.github.com/repos/{owner}/{repo}/pulls/{pull_number}
 https://api.github.com/repos/{head_owner}/{head_repo}/contents/{file_path}?ref={head_sha}
 ```
 
-第一份响应沿用十四字段 PR 概览映射和身份验证，核对 PR 编号、仅含 ASCII 的完整网页链接及提交 SHA；链接不被访问。再严格检查 `head.repo.full_name` 是可用于构造固定 API 路径的两个合法路径段，`private` 是真正的布尔值，且声明为公开仓库。来源为 `null` 或声明为私有时返回来源不可用错误；字段缺失或类型、名称无效属于上游数据错误。
+单文件和批量审查都先按 PR 概览的 14 个字段校验第一份响应，核对 PR 编号、仅含 ASCII 的完整网页链接及提交 SHA。客户端不访问该链接。校验通过后，客户端从同一份 `head` 中读取 `repo`。`head.repo.full_name` 必须恰好由两个合法路径段组成，`private` 必须是布尔值，且只有公开仓库可用于读取文件。
+
+| GitHub 返回的 PR 数据 | 文件审查接口的处理 |
+| --- | --- |
+| `head` 缺失、类型不符合要求，或其中缺少 `ref` 或 `sha` | 返回 502。先检查 PR 数据是否有效，再判断来源仓库是否可用 |
+| 概览有效，但 `head.repo` 字段缺失，或仓库名称、字段类型无效 | 返回 502，表示上游数据无效 |
+| 概览有效，`head.repo` 明确为 `null`，或仓库信息有效且 `private` 为 `true` | 返回 422，表示来源仓库不可用于公开文件审查 |
+
+以上情形都只查询一次 PR 详情。单独查询 PR 概览时，客户端允许响应中缺少 `head.repo`。
 
 第一份响应关闭后才请求来源仓库的 Contents API，`ref` 只使用已验证的完整 `head_sha`。不接受调用者指定来源仓库、分支或提交；不回退到默认分支，不另查仓库元数据，不请求文件列表，不访问 `download_url`、`raw_url`、`html_url` 或其他响应链接。**该路径不必属于 PR 的变更文件列表**，只需在这个来源提交中存在且符合读取限制；接口不证明文件“本次发生了变更”。
 
@@ -2447,6 +2462,7 @@ URL、文件路径、PR 编号和页码纯验证函数本身不进行 DNS 或 HT
 
 ## 当前限制与不支持的功能
 
+- **Day 47 的验证范围。** 离线测试模拟了 GitHub 返回无效 `head` 的情况。本机容器的四个 PR 请求在输入校验阶段就返回了 422，未触发上游查询。此前对有效 PR 的实网验收仍对应各自记录的版本。
 - **Day 46 的验证范围。** 本机容器和 CI #85 均通过 46 项 HTTP 检查。新增的第 9 项只提交 Python 源码。四个 PR 请求都在输入校验阶段返回 422，尚未通过容器向 GitHub 查询有效 PR。
 - **Day 45 的验证范围。** 本机容器和 CI #83 均通过 45 项 HTTP 检查。其中四个 PR 请求只验证非法输入。有效 PR 经容器访问 GitHub 的行为仍待单独验证。
 - **Day 44 的验证范围。** 本机容器和 CI #81 均通过 44 项 HTTP 检查。四个 PR 请求只验证非法输入，均未通过容器向 GitHub 查询有效 PR。
@@ -2623,6 +2639,15 @@ Day 46 的四份测试文件合计净增 37 项，全量测试从 3391 项增至
 | `test_api.py` | 97 | 99 | 2 |
 | `test_github_pull_request_batch_file_review_api.py` | 122 | 123 | 1 |
 | `test_smoke_http.py` | 262 | 274 | 12 |
+
+Day 47 新增 18 项离线回归测试，全量测试从 3428 项增至 3446 项。
+
+| 测试文件 | Day 46 | Day 47 | 净增 |
+| --- | ---: | ---: | ---: |
+| `test_github_pull_request_file_review_client.py` | 106 | 115 | 9 |
+| `test_github_pull_request_batch_file_review_client.py` | 149 | 158 | 9 |
+
+两份测试各覆盖 9 种情况。其中 6 种检查 `head` 缺失或取值为 `null`、数组、字符串、整数、布尔值。其余 3 种检查 `head` 只包含 `{"repo": null}`、单独缺少 `ref` 或单独缺少 `sha` 的情况。每种情况都要求客户端只向固定的 PR 地址发送一次 GET，抛出带固定说明的 `GitHubUpstreamError`，关闭响应和数据流，并保持客户端打开。
 
 单独运行 `scripts/smoke_http.py` 时需要已启动的本机服务和真实端口。当前脚本通过 HTTP 检查 46 项行为，其中四个 PR 请求用于验证非法输入。模拟服务测试、实际容器 HTTP 和历史有效上游查询分别见各自的验收记录。
 
@@ -5530,6 +5555,45 @@ Ubuntu 24.04.5 LTS 运行器使用 Docker CLI 和 Engine 28.0.4、buildx 0.39.1�
 
 CI #85 仅验证上述功能提交。工作流未单独查询容器内的完整 Python 版本和操作系统信息，未通过容器向 GitHub 查询有效 PR，未发布镜像或执行生产部署。
 
+### Day 47 本地验收记录
+
+验收时的基线是 `ca4091b47b29e30c5ec63a321cb75a70f18405b2`。工作区另有三项未提交改动，涉及 `backend/app/github_client.py` 和单文件、批量文件两份客户端测试。以下结果来自更新 README 前的三批验收。
+
+#### 为什么原第 328 行一直没有覆盖
+
+旧版客户端在解析 PR 概览时已经拒绝了无效的 `head`。文件审查随后从同一份响应再次取出 `head` 并检查类型。能走到这里的 `head` 已经通过检查，所以不会触发原 `app/github_client.py:328` 的异常。
+
+现在 `_pull_request_overview_and_head` 同时返回概览和已校验的 `head`。概览接口只返回概览，文件审查继续单独检查来源仓库。以 `{"head": {"repo": null}}` 这个响应片段为例，缺少 `ref` 和 `sha` 已足以判定上游数据无效，文件审查会返回 502。只有概览校验通过后，才会把 `repo` 为 `null` 判为来源不可用并返回 422。
+
+加入 18 项用例后，在 Windows 上用同一组 6 份客户端测试对照重构前后的行为。旧实现通过 948 项（3.79 秒），`github_client.py` 覆盖 389/390 条语句，只漏掉第 328 行。去掉重复检查后，948 项仍全部通过（3.53 秒），覆盖 388/388 条语句。没有为提高覆盖率排除任何代码。
+
+#### 两个平台的全量测试
+
+| 检查项 | Windows AMD64 | Debian 12（bookworm）Linux AMD64 |
+| --- | --- | --- |
+| CPython | 3.14.6 | 3.12.16，glibc 2.36 |
+| 开发环境 | 复用 `backend/.venv` | 容器内新建虚拟环境，`--network none` |
+| Ruff 代码及格式检查 | 本次改动的 3 个 Python 文件通过 | 后端全目录通过，48 个文件格式正确 |
+| `mypy app` | 6 个源文件通过 | 6 个源文件通过 |
+| pytest | **3446 passed in 237.71s** | **3446 passed in 118.41s** |
+| `app/github_client.py` 行覆盖率 | 388/388 | 394/394 |
+| `app` 行覆盖率 | **1000/1000（100%）** | **1026/1026（100%）** |
+
+两个环境均运行了 41 份测试文件，未出现失败、错误、跳过或测试警告。覆盖率只统计可执行语句所在的行，未收集分支覆盖率。
+
+Debian 开发容器只启用回环接口。验收时只读挂载后端快照、本地 wheel 安装包和验收材料，使用 `--no-index --only-binary=:all: --require-hashes` 离线安装。39 个开发依赖与 Linux 开发锁一致，另有 pip 26.1.2。安装来源、版本、哈希和 `pip check` 均通过核对。容器退出码为 0，普通删除后确认无残留。
+
+#### Docker 运行镜像与本机 HTTP
+
+Docker CLI 和 Engine 均为 29.8.0，buildx 为 0.37.0。构建一次，耗时 93.504 秒，退出码 0。创建虚拟环境、复制运行锁和安装依赖的步骤命中缓存，构建时重新复制了应用源码。构建输出与本地检查得到的镜像 ID 一致，均为 `sha256:e726ff411dc81fc16ab4cd8f67f83d6e144545b620cbce9a003d034bf06c102f`。
+
+- 容器以 `10001:10001` 身份在 `/app` 使用默认命令运行 Uvicorn，进程号为 1。容器使用 bridge 网络，无挂载，唯一端口映射为 `127.0.0.1:63865 → 8000/tcp`。
+- 容器内为 Debian 12、Linux AMD64、CPython 3.12.16。`/opt/venv` 内的 23 个运行包逐项匹配运行锁，另有 pip 26.1.2。6 个源码文件及运行锁的哈希与宿主机一致。`pip check` 退出 0，并提示 `/.cache/pip` 不可写，pip 自动禁用了缓存。
+- Windows 主机使用 CPython 3.14.6 运行一次原版冒烟脚本，耗时 1.258 秒，退出码 0。首次就绪探测成功，标准错误输出为空。46 项 HTTP 检查全部通过，服务访问日志的请求顺序与状态码逐项匹配。41 项返回 200，空 `code` 和四项非法 PR 输入返回 422。
+- `docker stop -t 10` 耗时 0.894 秒，退出码 0。容器状态为 `Running=false`、`Status=exited`、`ExitCode=0`、`OOMKilled=false`。日志确认应用关闭和服务进程退出。普通删除后无容器残留，Windows TCP 监听表确认端口 63865 已无监听。
+
+本次只在本机保留镜像，未通过容器查询有效 PR，未发布镜像或执行生产部署。
+
 ## Ruff 代码质量检查与格式检查
 
 先安装对应平台的开发锁。在 `backend` 目录运行代码质量检查，以下为 Windows 命令，Linux 将解释器路径换为 `.venv/bin/python`：
@@ -5610,7 +5674,7 @@ Day 4、Day 5 和 Day 6 的远程结果分别绑定各自历史提交。Day 6 �
 
 ## 下一阶段计划（尚未实施）
 
-Day 46 功能提交已通过 CI #85 的两个任务，包括第 9 项异常元组检查。后续文档提交推送后，按其完整 SHA 单独核对 `Backend checks` 和 `Docker checks`。
+Day 47 已完成本地测试和容器验收。接下来审阅客户端、两份测试和 README 的累计差异。提交并推送后，按新提交的完整 SHA 分别核对 `Backend checks` 和 `Docker checks`。Day 46 的 CI #85 仍只对应当时的功能提交。
 
 Day 15 功能已随提交 `19c428b804f73a3e834a310e9174c55c6ae517db` 提交并推送，CI #23 的两个 job 均成功；本地与远程验收分别保留各自版本和环境，Day 13 的有效批量实网也保留原绑定。Day 16 功能已随提交 `68cc0f72f1686f88ef184f6803b7ce66edd987ee` 推送并通过 CI #25 的两个 job。Day 17 功能已随提交 `d5302c8ec45509dc1c3bec9e7518cf4b45957450` 推送并通过 CI #27 的两个 job。Day 18 功能已随提交 `e3ddd4dc51e1bf1913c7c23abcfda1ec4726d613` 推送并通过 CI #29 的两个 job。Day 19 功能已随提交 `3fc980bc4895110329df15f24f68db5c3e7352ef` 推送并通过 CI #31 的两个 job。Day 20 功能已推送并通过 CI #33 的两个 job。Day 21 功能已推送并通过 CI #35 的两个 job。Day 22 功能已推送并通过 CI #37 的两个 job。Day 23 功能已推送并通过 CI #39 的两个 job。Day 24 功能已推送并通过 CI #41 的两个 job。Day 25 功能已推送并通过 CI #43 的两个 job。Day 26 功能已推送并通过 CI #45 的两个 job。Day 27 功能已推送并通过 CI #47 的两个 job。Day 28 功能已推送并通过 CI #49 的两个 job。Day 29 已完成本地锁定环境及容器验收，功能提交也已通过 CI #51 的两个 job。Day 30 已完成本地锁定环境及容器验收，功能提交也已通过 CI #53 的两个 job。Day 31 已完成本地锁定环境及容器验收，功能提交也已通过 CI #55 的两个 job。Day 32 已完成本地锁定环境及容器验收，功能提交也已通过 CI #57 的两个 job。Day 33 已完成本地锁定环境及容器验收，功能提交也已通过 CI #59 的两个 job。Day 34 已完成本地锁定环境及容器验收，功能提交也已通过 CI #61 的两个 job。此前各日的失败和警告继续保留，尤其 Day 9 原验收器退出 `1`、Day 12 推送命令退出 `1`、下载截断和 TLS 中断，不因最终取得验收结果而改写或宣称根因已修复。
 
