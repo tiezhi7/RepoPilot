@@ -42,16 +42,22 @@ def check_bare_except(node: ast.AST) -> ReviewIssue | None:
 
 
 def check_broad_except_pass(node: ast.AST) -> ReviewIssue | None:
-    """识别直接捕获 Exception/BaseException 后仅执行 pass 的处理分支。"""
-    # 只按直接名称和单个 pass 匹配；不推断别名、元组或名称绑定。
+    """识别直接或通过元组广泛捕获异常后只执行 pass 的处理分支。"""
     if (
         not isinstance(node, ast.ExceptHandler)
-        or not isinstance(node.type, ast.Name)
-        or node.type.id not in ("Exception", "BaseException")
+        or node.type is None
         or len(node.body) != 1
         or not isinstance(node.body[0], ast.Pass)
     ):
         return None
+
+    # 只看最外层的直接名称。同一分支即使包含多个宽泛类型，也只提醒一次。
+    types = node.type.elts if isinstance(node.type, ast.Tuple) else (node.type,)
+    if not any(
+        isinstance(item, ast.Name) and item.id in ("Exception", "BaseException") for item in types
+    ):
+        return None
+
     return ReviewIssue(
         rule_id="PY_BROAD_EXCEPT_PASS",
         severity="warning",

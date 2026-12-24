@@ -48,6 +48,14 @@ MUTABLE_DEFAULT_COMPREHENSION_REQUEST = {
 }
 BROAD_EXCEPT_PASS_CODE = "try:\n    process_data()\nexcept (\n    Exception\n):\n    pass\n"
 BROAD_EXCEPT_PASS_REQUEST = {"code": BROAD_EXCEPT_PASS_CODE}
+BROAD_EXCEPT_TUPLE_REQUEST = {
+    "code": (
+        "try:\n    work()\nexcept (ValueError, TypeError):\n    pass\n"
+        "except (\n    OSError, Exception, Exception,\n) as caught:\n    pass\n"
+        "try:\n    work()\nexcept* (BaseException,):\n    pass\n"
+        "try:\n    work()\nexcept (OSError, Exception):\n    raise\n"
+    )
+}
 EXCEPT_BOOLEAN_OPERATOR_REQUEST = {
     "code": "try:\n    work()\nexcept (\n    ValueError\n    or TypeError\n):\n    recover()\n"
 }
@@ -156,7 +164,7 @@ FINALLY_RETURN_REQUEST = {
 FINALLY_LOOP_CONTROL_REQUEST = {
     "code": "for item in items:\n    try:\n        work(item)\n    finally:\n        continue\n"
 }
-SUCCESS_MESSAGE = "PASS 全部四十五项真实 HTTP 检查"
+SUCCESS_MESSAGE = "PASS 全部四十六项真实 HTTP 检查"
 
 
 def mutable_default_response(line: int = 2) -> dict[str, object]:
@@ -174,18 +182,16 @@ def mutable_default_response(line: int = 2) -> dict[str, object]:
     }
 
 
-def broad_except_pass_response() -> dict[str, object]:
+def broad_except_pass_response(lines: tuple[int, ...] = (3,)) -> dict[str, object]:
+    warning = {
+        "rule_id": "PY_BROAD_EXCEPT_PASS",
+        "severity": "warning",
+        "message": "广泛捕获异常后直接忽略，可能掩盖错误；请确认是否需要处理或重新抛出异常。",
+    }
     return {
         "language": "python",
-        "issue_count": 1,
-        "issues": [
-            {
-                "rule_id": "PY_BROAD_EXCEPT_PASS",
-                "severity": "warning",
-                "line": 3,
-                "message": "广泛捕获异常后直接忽略，可能掩盖错误；请确认是否需要处理或重新抛出异常。",
-            }
-        ],
+        "issue_count": len(lines),
+        "issues": [{**warning, "line": line} for line in lines],
     }
 
 
@@ -494,6 +500,9 @@ class Scenario:
     )
     broad_except_pass_status: int = 200
     broad_except_pass_body: object = field(default_factory=broad_except_pass_response)
+    broad_except_tuple_body: object = field(
+        default_factory=lambda: broad_except_pass_response((5, 11))
+    )
     except_boolean_operator_body: object = field(default_factory=except_boolean_operator_response)
     except_tuple_boolean_body: object = field(default_factory=except_tuple_boolean_response)
     except_literal_body: object = field(default_factory=except_literal_response)
@@ -605,6 +614,8 @@ def response_for(scenario: Scenario, method: str, path: str, payload: object) ->
             return 200, scenario.mutable_default_comprehension_body
         if payload == BROAD_EXCEPT_PASS_REQUEST:
             return scenario.broad_except_pass_status, scenario.broad_except_pass_body
+        if payload == BROAD_EXCEPT_TUPLE_REQUEST:
+            return 200, scenario.broad_except_tuple_body
         if payload == EXCEPT_BOOLEAN_OPERATOR_REQUEST:
             return 200, scenario.except_boolean_operator_body
         if payload == EXCEPT_TUPLE_BOOLEAN_REQUEST:
@@ -782,7 +793,7 @@ def run_smoke(
 
 
 @pytest.mark.parametrize("extra_route", [False, True], ids=["eight-routes", "allows-future-route"])
-def test_forty_five_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
+def test_forty_six_checks_send_expected_requests(tmp_path: Path, extra_route: bool) -> None:
     scenario = Scenario(extra_route=extra_route)
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path)
@@ -800,6 +811,7 @@ def test_forty_five_checks_send_expected_requests(tmp_path: Path, extra_route: b
         "可变默认参数",
         "可变默认参数推导式",
         "广泛捕获后仅 pass",
+        "元组捕获宽泛异常后仅 pass",
         "异常类型中的布尔表达式",
         "异常类型元组含布尔表达式",
         "异常类型为常量字面量",
@@ -848,6 +860,7 @@ def test_forty_five_checks_send_expected_requests(tmp_path: Path, extra_route: b
         ("POST", "/api/v1/reviews", MUTABLE_DEFAULT_REQUEST),
         ("POST", "/api/v1/reviews", MUTABLE_DEFAULT_COMPREHENSION_REQUEST),
         ("POST", "/api/v1/reviews", BROAD_EXCEPT_PASS_REQUEST),
+        ("POST", "/api/v1/reviews", BROAD_EXCEPT_TUPLE_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_BOOLEAN_OPERATOR_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_TUPLE_BOOLEAN_REQUEST),
         ("POST", "/api/v1/reviews", EXCEPT_LITERAL_REQUEST),
@@ -1158,7 +1171,7 @@ def test_optimized_python_still_checks_batch_path_list(
     assert scenario.requests.count(("GET", "/health", None)) == 1
 
 
-def test_optimized_python_completes_all_forty_five_checks(tmp_path: Path) -> None:
+def test_optimized_python_completes_all_forty_six_checks(tmp_path: Path) -> None:
     scenario = Scenario()
     with local_server(scenario) as port:
         result = run_smoke(port, tmp_path, optimized=True)
@@ -1167,7 +1180,7 @@ def test_optimized_python_completes_all_forty_five_checks(tmp_path: Path) -> Non
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stderr == ""
     assert SUCCESS_MESSAGE in result.stdout
-    assert len(scenario.requests) == 45
+    assert len(scenario.requests) == 46
     assert scenario.requests[-2:] == [
         ("POST", BATCH_REVIEW_PATH, BATCH_REVIEW_REQUEST),
         ("GET", "/health", None),
@@ -1175,6 +1188,7 @@ def test_optimized_python_completes_all_forty_five_checks(tmp_path: Path) -> Non
     assert ("POST", "/api/v1/reviews", MUTABLE_DEFAULT_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", MUTABLE_DEFAULT_COMPREHENSION_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", BROAD_EXCEPT_PASS_REQUEST) in scenario.requests
+    assert scenario.requests[8] == ("POST", "/api/v1/reviews", BROAD_EXCEPT_TUPLE_REQUEST)
     assert ("POST", "/api/v1/reviews", EXCEPT_BOOLEAN_OPERATOR_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", EXCEPT_TUPLE_BOOLEAN_REQUEST) in scenario.requests
     assert ("POST", "/api/v1/reviews", EXCEPT_LITERAL_REQUEST) in scenario.requests
@@ -1396,6 +1410,49 @@ def test_optimized_python_still_checks_broad_except_pass(
     assert SUCCESS_MESSAGE not in result.stdout
     assert scenario.requests[-1] == ("POST", "/api/v1/reviews", BROAD_EXCEPT_PASS_REQUEST)
     assert scenario.requests.count(("GET", "/health", None)) == 1
+
+
+@pytest.mark.parametrize(
+    ("lines", "count", "last_issue_changes", "message"),
+    [
+        pytest.param((), 0, {}, "应恰好包含 2 个问题", id="no-findings"),
+        pytest.param((11,), 1, {}, "应恰好包含 2 个问题", id="missing-except"),
+        pytest.param((5,), 1, {}, "应恰好包含 2 个问题", id="missing-except-star"),
+        pytest.param((5, 5, 11), 3, {}, "应恰好包含 2 个问题", id="duplicate-handler"),
+        pytest.param((3, 5, 11), 3, {}, "应恰好包含 2 个问题", id="specific-types"),
+        pytest.param((5, 11, 15), 3, {}, "应恰好包含 2 个问题", id="reraised"),
+        pytest.param((5, 11), 1, {}, "数量与列表不一致", id="inconsistent-count"),
+        pytest.param((5, 11), 2, {"rule_id": "PY_BARE_EXCEPT"}, "rule_id 不正确", id="rule"),
+        pytest.param((5, 11), 2, {"severity": "error"}, "severity 不正确", id="severity"),
+        pytest.param((6, 11), 2, {}, "行号应为 5", id="name-line"),
+        pytest.param((5, 12), 2, {}, "行号应为 11", id="pass-line"),
+        pytest.param((11, 5), 2, {}, "行号应为 5", id="wrong-order"),
+    ],
+)
+def test_optimized_smoke_rejects_wrong_broad_except_tuple_result(
+    tmp_path: Path,
+    lines: tuple[int, ...],
+    count: int,
+    last_issue_changes: dict[str, object],
+    message: str,
+) -> None:
+    body = broad_except_pass_response(lines)
+    body["issue_count"] = count
+    if last_issue_changes:
+        issues = body["issues"]
+        assert isinstance(issues, list) and isinstance(issues[-1], dict)
+        issues[-1].update(last_issue_changes)
+    scenario = Scenario(broad_except_tuple_body=body)
+    with local_server(scenario) as port:
+        result = run_smoke(port, tmp_path, optimized=True)
+
+    assert "-O" in result.args
+    assert result.returncode == 1
+    assert f"元组捕获宽泛异常后仅 pass {message}" in result.stderr
+    assert "PASS 元组捕获宽泛异常后仅 pass" not in result.stdout
+    assert SUCCESS_MESSAGE not in result.stdout
+    assert len(scenario.requests) == 9
+    assert scenario.requests[-1] == ("POST", "/api/v1/reviews", BROAD_EXCEPT_TUPLE_REQUEST)
 
 
 @pytest.mark.parametrize("status", [422, 500])
@@ -1650,7 +1707,7 @@ def test_optimized_smoke_rejects_wrong_except_tuple_boolean_result(
     assert f"异常类型元组含布尔表达式 {message}" in result.stderr
     assert "PASS 异常类型元组含布尔表达式" not in result.stdout
     assert SUCCESS_MESSAGE not in result.stdout
-    assert len(scenario.requests) == 10
+    assert len(scenario.requests) == 11
     assert scenario.requests[-1] == ("POST", "/api/v1/reviews", EXCEPT_TUPLE_BOOLEAN_REQUEST)
 
 
@@ -1758,7 +1815,7 @@ def test_optimized_smoke_rejects_wrong_raise_signed_number_result(
     assert f"抛出带符号数字 {message}" in result.stderr
     assert "PASS 抛出带符号数字" not in result.stdout
     assert SUCCESS_MESSAGE not in result.stdout
-    assert len(scenario.requests) == 23
+    assert len(scenario.requests) == 24
     assert scenario.requests[-1] == ("POST", "/api/v1/reviews", RAISE_SIGNED_NUMBER_REQUEST)
 
 
@@ -1878,7 +1935,7 @@ def test_optimized_smoke_rejects_wrong_raise_cause_signed_number_result(
     assert f"异常原因为带符号数字 {message}" in result.stderr
     assert "PASS 异常原因为带符号数字" not in result.stdout
     assert SUCCESS_MESSAGE not in result.stdout
-    assert len(scenario.requests) == 29
+    assert len(scenario.requests) == 30
     assert scenario.requests[-1] == ("POST", "/api/v1/reviews", RAISE_CAUSE_SIGNED_NUMBER_REQUEST)
 
 

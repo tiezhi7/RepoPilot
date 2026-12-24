@@ -446,6 +446,47 @@ def test_broad_except_pass_has_exact_api_response(
     }
 
 
+@pytest.mark.parametrize("handler", ["except", "except*"])
+def test_broad_except_tuple_warns_once_per_handler_and_preserves_issue_order(
+    client: TestClient, handler: str
+) -> None:
+    code = (
+        "try:\n"
+        "    work()\n"
+        f"{handler} (ValueError, TypeError):\n"
+        "    pass\n"
+        f"{handler} (\n"
+        "    OSError, Exception, Exception,\n"
+        ") as caught:\n"
+        "    pass\n"
+        f"{handler} (BaseException, None):\n"
+        "    pass\n"
+    )
+
+    response = client.post("/api/v1/reviews", json={"code": code})
+
+    warning = {
+        "rule_id": "PY_BROAD_EXCEPT_PASS",
+        "severity": "warning",
+        "message": "广泛捕获异常后直接忽略，可能掩盖错误；请确认是否需要处理或重新抛出异常。",
+    }
+    assert response.status_code == 200
+    assert response.json() == {
+        "language": "python",
+        "issue_count": 3,
+        "issues": [
+            {**warning, "line": 5},
+            {**warning, "line": 9},
+            {
+                "rule_id": "PY_EXCEPT_LITERAL",
+                "severity": "error",
+                "line": 9,
+                "message": "except 或 except* 需要异常类或异常类元组，不能直接使用常量字面量。",
+            },
+        ],
+    }
+
+
 def test_broad_except_source_is_not_executed_by_api(client: TestClient, tmp_path) -> None:
     target = tmp_path / "api-broad-except-must-not-run.txt"
     code = (

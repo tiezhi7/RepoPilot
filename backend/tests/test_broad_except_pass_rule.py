@@ -48,23 +48,46 @@ def test_location_and_syntactic_name_matching(code: str, line: int) -> None:
     ]
 
 
+@pytest.mark.parametrize("keyword", ["except", "except*"])
+@pytest.mark.parametrize(
+    "exceptions",
+    [
+        "(Exception, ValueError)",
+        "(BaseException,)",
+        "(ValueError, Exception)",
+        "(Exception, BaseException, Exception)",
+        "(\n    OSError,\n    BaseException,\n)",
+    ],
+)
+def test_broad_tuple_warns_once_at_handler_line(keyword: str, exceptions: str) -> None:
+    code = f"try:\n    work()\n{keyword} {exceptions} as error:\n    pass\n"
+
+    assert [issue.model_dump() for issue in review_python(code)] == [
+        {"rule_id": "PY_BROAD_EXCEPT_PASS", "severity": "warning", "line": 3, "message": MESSAGE}
+    ]
+
+
 @pytest.mark.parametrize(
     "exception",
     [
         "ValueError",
         "ExceptionGroup",
-        "(Exception, ValueError)",
-        "(BaseException,)",
         "builtins.Exception",
         "builtins.BaseException",
         "Alias",
         "exception",
+        "(ValueError, TypeError)",
+        "(ValueError, builtins.Exception, Alias)",
+        "(OSError, (Exception,))",
+        "(OSError, resolve(BaseException))",
+        "(OSError, *(Exception,))",
     ],
 )
-def test_specific_types_tuples_attributes_and_aliases_are_excluded(exception: str) -> None:
+def test_excludes_types_without_a_direct_broad_name(exception: str) -> None:
     assert review_python(f"try:\n    work()\nexcept {exception}:\n    pass\n") == []
 
 
+@pytest.mark.parametrize("exception", ["Exception", "(ValueError, Exception)"])
 @pytest.mark.parametrize(
     "body",
     [
@@ -78,10 +101,28 @@ def test_specific_types_tuples_attributes_and_aliases_are_excluded(exception: st
         "        return\n",
     ],
 )
-def test_other_handler_bodies_are_excluded(body: str) -> None:
-    code = "def f():\n    try:\n        work()\n    except Exception:\n" + body
+def test_other_handler_bodies_are_excluded(exception: str, body: str) -> None:
+    code = f"def f():\n    try:\n        work()\n    except {exception}:\n" + body
 
     assert review_python(code) == []
+
+
+def test_broad_tuple_warning_and_element_findings_are_independent() -> None:
+    code = (
+        "try:\n"
+        "    work()\n"
+        "except (Exception, None, A or B):\n"
+        "    pass\n"
+        "except (OSError, BaseException):\n"
+        "    pass\n"
+    )
+
+    assert [(issue.rule_id, issue.line) for issue in review_python(code)] == [
+        ("PY_BROAD_EXCEPT_PASS", 3),
+        ("PY_EXCEPT_LITERAL", 3),
+        ("PY_EXCEPT_BOOLEAN_OPERATOR", 3),
+        ("PY_BROAD_EXCEPT_PASS", 5),
+    ]
 
 
 def test_bare_except_keeps_only_its_existing_warning() -> None:

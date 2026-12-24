@@ -208,6 +208,18 @@ def run(port: int) -> None:
         "warning",
         expected_lines=(3,),
     )
+    # 第 5 行的分支只提醒一次。只捕获具体类型或重新抛出异常的分支不应提醒。
+    review(
+        port,
+        "元组捕获宽泛异常后仅 pass",
+        "try:\n    work()\nexcept (ValueError, TypeError):\n    pass\n"
+        "except (\n    OSError, Exception, Exception,\n) as caught:\n    pass\n"
+        "try:\n    work()\nexcept* (BaseException,):\n    pass\n"
+        "try:\n    work()\nexcept (OSError, Exception):\n    raise\n",
+        "PY_BROAD_EXCEPT_PASS",
+        "warning",
+        expected_lines=(5, 11),
+    )
     review(
         port,
         "异常类型中的布尔表达式",
@@ -576,11 +588,11 @@ def run(port: int) -> None:
     print("PASS PR 批量文件路径验证", flush=True)
 
     health(port, "最后健康检查")
-    print("PASS 全部四十五项真实 HTTP 检查", flush=True)
+    print("PASS 全部四十六项真实 HTTP 检查", flush=True)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查本机容器端口的四十五项真实 HTTP 行为")
+    parser = argparse.ArgumentParser(description="检查本机容器端口的四十六项真实 HTTP 行为")
     parser.add_argument("--port", required=True, type=port_number, help="宿主机端口，1–65535")
     args = parser.parse_args()
     try:
