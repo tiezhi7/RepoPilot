@@ -4,7 +4,7 @@ RepoPilot 当前是一个基于 FastAPI 的 Python 后端，支持健康检查�
 
 项目的长期目标是发展为面向 GitHub 的 AI 代码审查助手。当前尚未接入 AI；默认分支单文件、PR 头提交单文件和 PR 头提交批量文件审查是三个独立接口，均按受限路径读取完整 Python 文件，不扫描整个仓库、不审查 diff。批量接口对同一个固定提交中的 1–3 个文件分别执行既有规则，不分析跨文件关系。PR 文件审查不检查路径是否属于变更文件列表，也不判断可合并性或发布评论。源码只作为 AST 分析的数据，不执行、导入或保存。
 
-**Day 47 已完成本地验收。** 客户端在查询 PR 概览或审查 PR 文件时，对每份 PR 详情只校验一次 `head`。Windows 和 Debian 各通过 3446 项测试，`app` 行覆盖率均为 100%。本机容器通过原有 46 项 HTTP 检查。改动尚未提交或推送，远程 CI 待验证。详见 [Day 47 本地验收记录](#day-47-本地验收记录)。
+**Day 47 的 PR 校验重构已推送并通过 [Backend CI #87](https://github.com/tiezhi7/RepoPilot/actions/runs/51639483392)。** 客户端在查询 PR 概览或审查 PR 文件时，对每份 PR 详情只校验一次 `head`。Windows、Debian 和 Ubuntu CI 各通过 3446 项测试，`app` 行覆盖率均为 100%。本机容器和 CI 容器各通过 46 项 HTTP 检查。详见 [Day 47 本地验收记录](#day-47-本地验收记录)和[远程 CI 记录](#day-47-远程-ci-记录)。
 
 仓库已提供 GitHub Actions 持续集成配置。此前已核实：Day 5 提交已推送，Backend CI #4 成功，并在 2026-10-30 完成最小应用实网验收，详见下文历史记录。Day 6 已分离依赖声明、生成四份平台锁、完成 Windows 与 Debian Linux 全新环境验收，相关变更已提交并推送，Ubuntu 开发环境的 Backend CI #5 也已成功。Day 7 第一批在全新 Windows 运行环境中完成本机 HTTP 监听验收；Day 8 第一、第二批进一步完成 Docker 本地构建和容器端口映射链路验收，均覆盖健康检查、文档和源码审查。Day 9 新增独立 Docker checks job 和标准库真实 HTTP 冒烟脚本，保留原有 Backend checks；相关变更已提交并推送，两个 job 已在提交 `130d64ff90caf7dac2e7e78f4731f07f6d757315` 的 Backend CI #9 中通过。
 
@@ -846,7 +846,7 @@ if ($LASTEXITCODE -ne 0) { throw '冒烟失败，保存输出后继续收集日�
 
 前三个 PR 请求及其错误位置为 `pull_number: 0` → `["body","pull_number"]`、`page: 0` → `["body","page"]`、`file_path: "../example.py"` → `["body","file_path"]`。批量无效输入请求提交 `{"repository_url":"https://github.com/example/repo","pull_number":1,"file_paths":[]}`，要求 422、非空错误数组，且位置精确为 `["body","file_paths"]`。四个无效 PR 请求在输入校验阶段即返回。
 
-当前脚本成功时最后输出 `PASS 全部四十六项真实 HTTP 检查`。Day 47 本机容器沿用了 Day 46 的脚本，结果与 Day 46 本机容器及 CI #85 一致。46 项检查全部通过，其中 41 项返回 200，空 `code` 和四项无效 PR 输入返回 422。
+当前脚本成功时最后输出 `PASS 全部四十六项真实 HTTP 检查`。Day 47 沿用 Day 46 的脚本。这两个版本的本机容器和对应的 CI #85、CI #87 均通过 46 项检查，每次都有 41 项返回 200，空 `code` 和四项无效 PR 输入返回 422。
 
 Day 45 的本机容器和功能提交对应的 CI #83 均通过 45 项检查。
 
@@ -2462,7 +2462,7 @@ URL、文件路径、PR 编号和页码纯验证函数本身不进行 DNS 或 HT
 
 ## 当前限制与不支持的功能
 
-- **Day 47 的验证范围。** 离线测试模拟了 GitHub 返回无效 `head` 的情况。本机容器的四个 PR 请求在输入校验阶段就返回了 422，未触发上游查询。此前对有效 PR 的实网验收仍对应各自记录的版本。
+- **Day 47 的验证范围。** 离线测试模拟了 GitHub 返回无效 `head` 的情况。本机容器和 CI #87 的四个 PR 请求都在输入校验阶段返回了 422，未触发上游查询。此前对有效 PR 的实网验收仍对应各自记录的版本。
 - **Day 46 的验证范围。** 本机容器和 CI #85 均通过 46 项 HTTP 检查。新增的第 9 项只提交 Python 源码。四个 PR 请求都在输入校验阶段返回 422，尚未通过容器向 GitHub 查询有效 PR。
 - **Day 45 的验证范围。** 本机容器和 CI #83 均通过 45 项 HTTP 检查。其中四个 PR 请求只验证非法输入。有效 PR 经容器访问 GitHub 的行为仍待单独验证。
 - **Day 44 的验证范围。** 本机容器和 CI #81 均通过 44 项 HTTP 检查。四个 PR 请求只验证非法输入，均未通过容器向 GitHub 查询有效 PR。
@@ -5594,6 +5594,40 @@ Docker CLI 和 Engine 均为 29.8.0，buildx 为 0.37.0。构建一次，耗时 
 
 本次只在本机保留镜像，未通过容器查询有效 PR，未发布镜像或执行生产部署。
 
+### Day 47 远程 CI 记录
+
+北京时间 2026-12-25，[Backend CI #87](https://github.com/tiezhi7/RepoPilot/actions/runs/51639483392) 验证了[重构提交 `5c418764f37b065d8e6bdaea4822bfa6d3f03c57`](https://github.com/tiezhi7/RepoPilot/commit/5c418764f37b065d8e6bdaea4822bfa6d3f03c57)。`day4/github-api` 分支的 `push` 事件触发了 `.github/workflows/backend-ci.yml`。运行 ID 为 `51639483392`，第 1 次运行以 `completed / success` 结束。两个任务检出的提交均与推送时的本地 HEAD、推送后的远端分支和运行记录中的 `head_sha` 一致。
+
+普通推送执行一次，Git 退出码为 0。推送命令临时使用 Windows 已启用的本机代理，未更改持久配置。查询 CI 期间，GitHub 连接器曾出现传输错误，备用只读查询也遇到连接中断。连接器恢复后取得了本次运行记录及两个任务的日志，未重复推送或重新触发工作流。
+
+#### Python 后端检查
+
+[Backend checks](https://github.com/tiezhi7/RepoPilot/actions/runs/51639483392/job/159618362329) 的 14 个步骤全部成功。运行器使用 Ubuntu 24.04.5 LTS、CPython 3.12.16 x64，在 `backend/.venv` 中使用 pip 26.1.2。
+
+| 检查项 | CI #87 的实际结果 |
+| --- | --- |
+| 依赖安装 | 使用 `--require-hashes --only-binary=:all:` 从 PyPI 安装，39 个包的版本逐项匹配 Linux 开发锁 |
+| `pip check` | `No broken requirements found.` |
+| Ruff | 代码检查通过，48 个文件格式正确 |
+| `mypy app` | 6 个源文件通过 |
+| pytest | **3446 passed in 55.09s**，未报告跳过项或测试警告 |
+| `app/github_client.py` 行覆盖率 | 394/394，未覆盖 0 行 |
+| `app` 行覆盖率 | **1026/1026（100%）**，未收集分支覆盖率 |
+
+与 Day 46 的 CI #85 相比，测试数从 3428 增至 3446。原第 328 行所在的重复检查已移除，新增的 18 项回归测试覆盖单文件和批量审查遇到无效 `head` 时的行为。
+
+#### Docker 构建、HTTP 检查与清理
+
+[Docker checks](https://github.com/tiezhi7/RepoPilot/actions/runs/51639483392/job/159618362470) 的 11 个步骤全部成功。Ubuntu 24.04.5 LTS 运行器使用 Docker CLI 和 Engine 28.0.4、buildx 0.39.1，宿主机 Python 为 3.12.16。
+
+构建日志显示创建了虚拟环境，用 pip 26.1.2 按哈希校验安装运行依赖，并复制了应用源码。23 个包的版本逐项匹配 Linux 运行锁，`pip check` 通过。日志未见 `CACHED` 标记。构建输出与运行器检查得到的镜像 ID 一致，均为 `sha256:8418a86fb2e83c7c54dc5335ea187906814926a23ecd3cffa4a5378469a9bcbf`。
+
+- 容器沿用镜像默认启动命令，以 `10001:10001` 身份在 `/app` 运行，使用 bridge 网络且无挂载。唯一端口映射为 `127.0.0.1:32768 → 8000/tcp`。
+- 首次就绪探测成功。**46 项真实 HTTP 检查全部通过**。脚本核对了 OpenAPI 文档中 8 个业务路由的路径和请求方法。41 项返回 200，空 `code` 和四项非法 PR 输入返回 422。
+- 停止前后的两份日志各包含相同的 46 条访问记录，请求方法、路径、顺序和状态码逐项一致，统计时只计一次。停止后容器状态为 `Running=false`、`Status=exited`、`ExitCode=0`、`OOMKilled=false`。关闭日志完整，普通删除和残留检查通过。日志未单独打印 `docker stop` 的退出码。
+
+CI #87 只验证上述重构提交。工作流未单独查询容器内的完整 Python 版本和操作系统信息，未通过容器向 GitHub 查询有效 PR，未发布镜像或执行生产部署。
+
 ## Ruff 代码质量检查与格式检查
 
 先安装对应平台的开发锁。在 `backend` 目录运行代码质量检查，以下为 Windows 命令，Linux 将解释器路径换为 `.venv/bin/python`：
@@ -5654,7 +5688,7 @@ Docker job 总时限为 **20 分钟**，显式设置 Bash 和默认工作目录 
 | 镜像身份 | 从构建 IID 核实实际本地镜像 ID，保存于 `RUNNER_TEMP` 的本次状态目录；按该 ID 启动，不使用历史镜像 ID |
 | 容器启动 | `--pull=never`、唯一名称及 `io.repopilot.ci-owner` 归属标签、`--cidfile`、bridge 网络，仅动态发布 `127.0.0.1::8000/tcp`；保留默认 CMD、用户和工作目录，无挂载，不使用 `--rm` |
 | 配置核对 | 检查完整 ID、名称、归属标签、镜像 ID、用户 `10001:10001`、工作目录 `/app`、默认 CMD/Entrypoint、无挂载及唯一端口映射，从实际 inspect 读取并校验宿主机端口 |
-| HTTP 冒烟 | 在 `backend` 执行 `python -B scripts/smoke_http.py --port <实际宿主机端口>`，步骤时限 2 分钟。工作流使用对应提交中的脚本。Day 46 的本机容器和功能提交对应的 CI #85 均通过 46 项检查。Day 45 的本机容器和功能提交对应的 CI #83 均通过 45 项检查。Day 44 的 44 项检查已在本机容器和功能提交的 CI #81 中通过。Day 43 的 43 项检查已在本机容器和功能提交的 CI #79 中通过。Day 42 功能提交的 CI #77 通过当时的 42 项检查。四项 PR 请求仅验证非法输入。 |
+| HTTP 冒烟 | 在 `backend` 执行 `python -B scripts/smoke_http.py --port <实际宿主机端口>`，步骤时限 2 分钟。工作流使用对应提交中的脚本。Day 46 和 Day 47 的本机容器及对应的 CI #85、CI #87 均通过 46 项检查。Day 45 的本机容器和功能提交对应的 CI #83 均通过 45 项检查。Day 44 的 44 项检查已在本机容器和功能提交的 CI #81 中通过。Day 43 的 43 项检查已在本机容器和功能提交的 CI #79 中通过。Day 42 功能提交的 CI #77 通过当时的 42 项检查。四项 PR 请求仅验证非法输入。 |
 | 历史冒烟记录 | Day 12 十二项由 CI #16 验证，Day 13 十三项由功能提交对应的 CI #18 验证，Day 14 十四项已由功能提交对应的 CI #21 验证，Day 15 十五项已由功能提交对应的 CI #23 验证，Day 16 十六项已分别在本地容器和对应功能提交的 CI #25 通过；Day 17 十七项已分别在本地容器和对应功能提交的 CI #27 通过。Day 18 十八项已分别在本地容器和功能提交的 CI #29 通过。Day 19 十九项已分别在本地容器和功能提交的 CI #31 通过。Day 20 二十项已分别在本机容器和功能提交的 CI #33 通过。Day 21 二十一项已分别在本机容器和功能提交的 CI #35 通过。Day 22 二十二项已分别在本机容器和功能提交的 CI #37 通过。Day 23 二十三项已通过本机容器检查，CI #39 的远程冒烟步骤也成功。Day 24 二十四项已通过本机容器检查和功能提交的 CI #41。Day 25 二十五项已通过本机容器检查和功能提交的 CI #43。Day 26 二十六项已通过本机容器检查和功能提交的 CI #45。Day 27 二十七项已通过本机容器检查和功能提交的 CI #47。Day 28 二十八项已通过本机容器检查和功能提交的 CI #49。Day 29 二十九项已通过本机容器检查和功能提交的 CI #51。Day 30 三十项已通过本机容器检查和功能提交的 CI #53。Day 31 三十一项已通过本机容器检查和功能提交的 CI #55。Day 32 三十二项已通过本机容器检查和功能提交的 CI #57。Day 33 三十三项已通过本机容器检查和功能提交的 CI #59。Day 34 三十四项已通过本机容器检查和功能提交的 CI #61。Day 35 三十五项已通过本机容器检查和功能提交的 CI #63。Day 36 三十六项已通过本机容器检查和功能提交的 CI #65。Day 37 三十七项已通过本机容器检查和功能提交的 CI #67。Day 38 三十八项已通过本机容器检查和功能提交的 CI #69。Day 39 的 39 项已通过本机容器检查和功能提交的 CI #71。Day 40 的 40 项已通过本机容器检查和功能提交的 CI #73。Day 41 的 41 项已通过本机容器检查和功能提交的 CI #75。 |
 | 日志与清理 | 独立 `if: always()` 步骤，时限 3 分钟，工作目录改为 `${{ runner.temp }}`，不依赖源码目录存在；核对本次容器归属，收集停止前后日志，执行 `docker stop -t 10`，读取停止状态后普通删除本批已停止容器 |
 
@@ -5668,17 +5702,17 @@ Docker job 总时限为 **20 分钟**，显式设置 Bash 和默认工作目录 
 
 **此前 Day 4 远程验收记录：** 提交 `d584a95d48281ec19fa3429f90378366f2081c88` 已推送，Backend CI 成功，见[历史运行记录](https://github.com/tiezhi7/RepoPilot/actions/runs/40859087524)。该链接只代表 Day 4；Day 5 的成功运行是上文另列的 Backend CI #4。**本批文档同步未访问或重新查询这些运行。** CI 成功本身不能替代应用实网验收，后者按上文记录的场景单独完成。
 
-Day 4、Day 5 和 Day 6 的远程结果分别绑定各自历史提交。Day 6 的依赖声明、四份锁、CI 和文档调整对应提交 `2b0a4d9403d7831e04123c12181b6719eea75c79`，已推送并通过 Backend CI #5 的 Ubuntu 开发环境验证。Day 7 本机 HTTP 记录另绑定 `5fa9a40c1dd4f938a43737e892ebd637ff7f6663`。Day 26—Day 46 的本地验收与远程 CI 分别绑定对应的工作区和 `head_sha`。后续文档提交按自身 SHA 核对运行结果。
+Day 4、Day 5 和 Day 6 的远程结果分别绑定各自历史提交。Day 6 的依赖声明、四份锁、CI 和文档调整对应提交 `2b0a4d9403d7831e04123c12181b6719eea75c79`，已推送并通过 Backend CI #5 的 Ubuntu 开发环境验证。Day 7 本机 HTTP 记录另绑定 `5fa9a40c1dd4f938a43737e892ebd637ff7f6663`。Day 26—Day 47 的本地验收与远程 CI 分别绑定对应的工作区和 `head_sha`。后续文档提交按自身 SHA 核对运行结果。
 
-查看已记录的运行时，可在仓库页面选择 **Actions → Backend CI → 对应运行记录 → Backend checks**，核对完整提交 SHA，再展开环境版本、严格安装、`pip check` 和四项检查的实际日志。查看 CI #9、CI #11、CI #14、CI #16、CI #18、CI #21、CI #23、CI #25、CI #27、CI #29、CI #31、CI #33、CI #35、CI #37、CI #39、CI #41、CI #43、CI #45、CI #47、CI #49、CI #51、CI #53、CI #55、CI #57、CI #59、CI #61、CI #63、CI #65、CI #67、CI #69、CI #71、CI #73、CI #75、CI #77、CI #79、CI #81 或 CI #83 时还需单独检查 **Docker checks** 的构建、HTTP 与清理步骤。后续提交同样按自身 SHA 核对，不能用另一个 job 或旧 SHA 的成功代替。本批没有重新访问这些页面。参见 [GitHub 查看工作流运行历史](https://docs.github.com/en/actions/how-tos/monitor-workflows/view-workflow-run-history)。
+查看已记录的运行时，可在仓库页面选择 **Actions → Backend CI → 对应运行记录 → Backend checks**，核对完整提交 SHA，再展开环境版本、严格安装、`pip check` 和四项检查的实际日志。查看 CI #9、CI #11、CI #14、CI #16、CI #18、CI #21、CI #23、CI #25、CI #27、CI #29、CI #31、CI #33、CI #35、CI #37、CI #39、CI #41、CI #43、CI #45、CI #47、CI #49、CI #51、CI #53、CI #55、CI #57、CI #59、CI #61、CI #63、CI #65、CI #67、CI #69、CI #71、CI #73、CI #75、CI #77、CI #79、CI #81、CI #83、CI #85 或 CI #87 时还需单独检查 **Docker checks** 的构建、HTTP 与清理步骤。后续提交同样按自身 SHA 核对，不能用另一个 job 或旧 SHA 的成功代替。本批没有重新访问这些页面。参见 [GitHub 查看工作流运行历史](https://docs.github.com/en/actions/how-tos/monitor-workflows/view-workflow-run-history)。
 
 ## 下一阶段计划（尚未实施）
 
-Day 47 已完成本地测试和容器验收。接下来审阅客户端、两份测试和 README 的累计差异。提交并推送后，按新提交的完整 SHA 分别核对 `Backend checks` 和 `Docker checks`。Day 46 的 CI #85 仍只对应当时的功能提交。
+Day 47 的 PR 校验重构已通过 CI #87 的两个任务。后续文档提交推送后，按其完整 SHA 单独核对 `Backend checks` 和 `Docker checks`。
 
 Day 15 功能已随提交 `19c428b804f73a3e834a310e9174c55c6ae517db` 提交并推送，CI #23 的两个 job 均成功；本地与远程验收分别保留各自版本和环境，Day 13 的有效批量实网也保留原绑定。Day 16 功能已随提交 `68cc0f72f1686f88ef184f6803b7ce66edd987ee` 推送并通过 CI #25 的两个 job。Day 17 功能已随提交 `d5302c8ec45509dc1c3bec9e7518cf4b45957450` 推送并通过 CI #27 的两个 job。Day 18 功能已随提交 `e3ddd4dc51e1bf1913c7c23abcfda1ec4726d613` 推送并通过 CI #29 的两个 job。Day 19 功能已随提交 `3fc980bc4895110329df15f24f68db5c3e7352ef` 推送并通过 CI #31 的两个 job。Day 20 功能已推送并通过 CI #33 的两个 job。Day 21 功能已推送并通过 CI #35 的两个 job。Day 22 功能已推送并通过 CI #37 的两个 job。Day 23 功能已推送并通过 CI #39 的两个 job。Day 24 功能已推送并通过 CI #41 的两个 job。Day 25 功能已推送并通过 CI #43 的两个 job。Day 26 功能已推送并通过 CI #45 的两个 job。Day 27 功能已推送并通过 CI #47 的两个 job。Day 28 功能已推送并通过 CI #49 的两个 job。Day 29 已完成本地锁定环境及容器验收，功能提交也已通过 CI #51 的两个 job。Day 30 已完成本地锁定环境及容器验收，功能提交也已通过 CI #53 的两个 job。Day 31 已完成本地锁定环境及容器验收，功能提交也已通过 CI #55 的两个 job。Day 32 已完成本地锁定环境及容器验收，功能提交也已通过 CI #57 的两个 job。Day 33 已完成本地锁定环境及容器验收，功能提交也已通过 CI #59 的两个 job。Day 34 已完成本地锁定环境及容器验收，功能提交也已通过 CI #61 的两个 job。此前各日的失败和警告继续保留，尤其 Day 9 原验收器退出 `1`、Day 12 推送命令退出 `1`、下载截断和 TLS 中断，不因最终取得验收结果而改写或宣称根因已修复。
 
-1. 如需验证有效 PR 批量请求经监听服务或容器端口访问，另行限定公开仓库、PR、路径与请求次数。已有的 Windows 进程内验证覆盖有效 PR 批量请求。Day 42 至 Day 45 的本机容器及对应的 CI #77、CI #79、CI #81、CI #83 都只用四项 PR 请求验证非法输入。Day 46 的本机容器及 CI #85 同样只验证了这四种非法输入。
+1. 如需验证有效 PR 批量请求经监听服务或容器端口访问，另行限定公开仓库、PR、路径与请求次数。已有的 Windows 进程内验证覆盖有效 PR 批量请求。Day 42 至 Day 45 的本机容器及对应的 CI #77、CI #79、CI #81、CI #83 都只用四项 PR 请求验证非法输入。Day 46 和 Day 47 的本机容器及对应的 CI #85、CI #87 同样只验证了这四种非法输入。
 2. 如需验证 Ubuntu 原生纯运行环境，另建干净环境仅安装运行锁并独立验收，不能以 39 包开发环境或 Debian 容器代替。
 3. 镜像发布、其他机器访问和访问限制、生产部署分别确定范围并授权验收。
 
